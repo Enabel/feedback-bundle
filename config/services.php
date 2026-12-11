@@ -13,6 +13,7 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use Enabel\Feedback\Client\FeedbackClient;
 use Enabel\Feedback\Context\ContextCollector;
+use Enabel\Feedback\Controller\WidgetController;
 use Enabel\Feedback\Context\LastSentryEventId;
 use Enabel\Feedback\Identity\DefaultRequesterResolver;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
@@ -35,6 +36,17 @@ return static function (ContainerConfigurator $container): void {
             '$environment' => param('kernel.environment'),
             '$release' => env('default::SENTRY_RELEASE'),
         ]);
+
+    $services->set(WidgetController::class)
+        ->args([
+            '$client' => service(FeedbackClient::class),
+            '$requesterResolver' => service(RequesterResolverInterface::class),
+            '$contextCollector' => service(ContextCollector::class),
+            '$tokenStorage' => service('security.token_storage'),
+            '$csrfTokenManager' => service('security.csrf.token_manager'),
+        ])
+        ->public()
+        ->tag('controller.service_arguments');
 
     // The host application aliases its own resolver to the interface when its user model differs.
     $services->set(DefaultRequesterResolver::class)

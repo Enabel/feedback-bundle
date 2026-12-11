@@ -32,6 +32,18 @@ An empty or unset `FEEDBACK_DSN` disables the widget, without any container erro
 
 `Enabel\Feedback\Identity\DefaultRequesterResolver` reads `getEmail()` (else `getUserIdentifier()`), `getDisplayName()` and `getLocale()` on the user when they exist. A user whose e-mail does not end with `@enabel.be` is external. An application with another user model aliases its own `RequesterResolverInterface` implementation.
 
+## Routes
+
+Import the routes in the host application (`config/routes/enabel_feedback.php`):
+
+```php
+return static function (RoutingConfigurator $routes): void {
+    $routes->import('@EnabelFeedbackBundle/config/routes.php');
+};
+```
+
+They live under `/_feedback` and need `symfony/security-bundle` with a firewall covering that path, and `framework.csrf_protection`. Every endpoint answers 404 when the widget is disabled, 401 to an anonymous user and 403 without a valid `X-CSRF-Token` header (token id `enabel_feedback`).
+
 ## Sentry
 
 `sentry/sentry` is optional: when installed, the id of the last Sentry event is attached to the declaration.

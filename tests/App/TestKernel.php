@@ -16,10 +16,15 @@ use Enabel\Feedback\EnabelFeedbackBundle;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Bundle\SecurityBundle\SecurityBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
+use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any.
@@ -28,6 +33,14 @@ use Symfony\Component\HttpKernel\Kernel;
 final class TestKernel extends Kernel
 {
     use MicroKernelTrait;
+
+    /** Replaces the "http_client" service when set: the one test double, at the HTTP boundary. */
+    public static ?HttpClientInterface $httpClient = null;
+
+    public static function httpClient(): HttpClientInterface
+    {
+        return self::$httpClient ?? throw new \LogicException('No HTTP client set for the test kernel.');
+    }
 
     /**
      * @param array<string, mixed>|null $feedback configuration of enabel_feedback, null for none
@@ -42,6 +55,7 @@ final class TestKernel extends Kernel
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
+        yield new SecurityBundle();
         yield new EnabelFeedbackBundle();
     }
 
@@ -63,7 +77,23 @@ final class TestKernel extends Kernel
             'http_method_override' => false,
             'handle_all_throwables' => true,
             'php_errors' => ['log' => true],
+            'csrf_protection' => true,
+            'session' => ['handler_id' => null, 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
         ]);
+
+        $container->loadFromExtension('security', [
+            'providers' => ['users' => ['memory' => ['users' => ['jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']]]]]],
+            'firewalls' => ['main' => ['lazy' => true, 'provider' => 'users']],
+        ]);
+
+        if (null !== self::$httpClient) {
+            $container->addCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    $container->setDefinition('http_client', (new Definition(HttpClientInterface::class))->setFactory([TestKernel::class, 'httpClient']));
+                }
+            });
+        }
 
         if (null !== $this->feedback) {
             $container->loadFromExtension('enabel_feedback', $this->feedback);
@@ -71,5 +101,10 @@ final class TestKernel extends Kernel
 
         $container->setAlias('test.feedback_client', FeedbackClient::class)->setPublic(true);
         $container->setAlias('test.requester_resolver', RequesterResolverInterface::class)->setPublic(true);
+    }
+
+    protected function configureRoutes(RoutingConfigurator $routes): void
+    {
+        $routes->import(__DIR__.'/../../config/routes.php');
     }
 }
