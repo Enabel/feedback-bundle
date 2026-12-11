@@ -13,6 +13,7 @@ namespace Enabel\Feedback\Client;
 
 use Enabel\Feedback\Dsn;
 use Enabel\Feedback\Identity\RequesterIdentity;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\Multipart\FormDataPart;
@@ -30,13 +31,20 @@ final class FeedbackClient
     private readonly ?Dsn $dsn;
 
     /**
-     * @throws \InvalidArgumentException on a malformed DSN
+     * A malformed DSN never throws here (it comes from the environment and must not break the host
+     * page): the client is disabled and the problem is logged, without the DSN, which holds the token.
      */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         string $dsn = '',
+        ?LoggerInterface $logger = null,
     ) {
-        $this->dsn = Dsn::parse($dsn);
+        try {
+            $this->dsn = Dsn::parse($dsn);
+        } catch (\InvalidArgumentException $e) {
+            $logger?->error('The Feedback widget is disabled: '.$e->getMessage());
+            $this->dsn = null;
+        }
     }
 
     public function isEnabled(): bool
@@ -94,7 +102,7 @@ final class FeedbackClient
      */
     public function show(string $reference, string $email): TicketDetail
     {
-        $data = $this->request('GET', $this->ticketPath($reference), ['headers' => $this->requesterHeader($email)]);
+        $data = $this->request('GET', $this->ticketPath($reference), ['headers' => $this->requesterHeader($email)], true);
 
         try {
             return TicketDetail::fromArray($data);
@@ -113,7 +121,7 @@ final class FeedbackClient
         $this->request('POST', $this->ticketPath($reference).'/comments', [
             'headers' => $this->requesterHeader($email),
             'json' => ['body' => $body],
-        ]);
+        ], true);
     }
 
     /**
@@ -128,7 +136,7 @@ final class FeedbackClient
         $this->request('POST', $this->ticketPath($reference).'/attachments', [
             'headers' => ['Content-Type' => $form->getPreparedHeaders()->get('Content-Type')?->getBodyAsString() ?? 'multipart/form-data'] + $this->requesterHeader($email),
             'body' => $form->bodyToString(),
-        ]);
+        ], true);
     }
 
     /**
@@ -136,7 +144,7 @@ final class FeedbackClient
      *
      * @return array<mixed>
      */
-    private function request(string $method, string $path, array $options): array
+    private function request(string $method, string $path, array $options, bool $addressesTicket = false): array
     {
         if (null === $this->dsn) {
             throw new FeedbackUnavailable('The Feedback DSN is not configured.');
@@ -149,7 +157,7 @@ final class FeedbackClient
         try {
             $response = $this->httpClient->request($method, $this->dsn->baseUrl.$path, $options);
 
-            return $this->decode($response);
+            return $this->decode($response, $addressesTicket);
         } catch (ExceptionInterface $e) {
             throw new FeedbackUnavailable('The Feedback application cannot be reached: '.$e->getMessage(), 0, $e);
         }
@@ -158,7 +166,7 @@ final class FeedbackClient
     /**
      * @return array<mixed>
      */
-    private function decode(ResponseInterface $response): array
+    private function decode(ResponseInterface $response, bool $addressesTicket): array
     {
         $status = $response->getStatusCode();
 
@@ -166,7 +174,7 @@ final class FeedbackClient
             return '' === $response->getContent(false) ? [] : $response->toArray(false);
         }
 
-        if (404 === $status) {
+        if (404 === $status && $addressesTicket) {
             throw new TicketNotFound('Ticket not found.');
         }
 

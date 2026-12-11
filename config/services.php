@@ -22,7 +22,10 @@ return static function (ContainerConfigurator $container): void {
 
     // $dsn is set from enabel_feedback.dsn.
     $services->set(FeedbackClient::class)
-        ->args(['$httpClient' => service('http_client')]);
+        ->args([
+            '$httpClient' => service('http_client'),
+            '$logger' => service('logger')->nullOnInvalid(),
+        ]);
 
     $services->set(LastSentryEventId::class);
 

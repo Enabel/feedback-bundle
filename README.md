@@ -26,7 +26,7 @@ enabel_feedback:
     dsn: '%env(FEEDBACK_DSN)%' # the default
 ```
 
-An empty or unset `FEEDBACK_DSN` disables the widget, without any container error. A malformed DSN stops the container build.
+An empty or unset `FEEDBACK_DSN` disables the widget, without any container error. A malformed DSN written literally in the configuration stops the container build. A malformed `FEEDBACK_DSN` is only known at runtime: the widget is then disabled, and an error (without the DSN) is logged when the client is built.
 
 ## Requester
 

@@ -58,4 +58,20 @@ final class ConfigurationTest extends TestCase
 
         (new TestKernel(['dsn' => 'nonsense']))->boot();
     }
+
+    public function testMalformedEnvDsnBootsDisabled(): void
+    {
+        putenv('FEEDBACK_DSN=nonsense');
+        try {
+            $kernel = new TestKernel();
+            $kernel->boot();
+
+            $client = $kernel->getContainer()->get('test.feedback_client');
+        } finally {
+            putenv('FEEDBACK_DSN');
+        }
+
+        self::assertInstanceOf(FeedbackClient::class, $client);
+        self::assertFalse($client->isEnabled());
+    }
 }

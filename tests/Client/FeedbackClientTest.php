@@ -17,6 +17,7 @@ use Enabel\Feedback\Client\TicketNotFound;
 use Enabel\Feedback\Client\ValidationFailed;
 use Enabel\Feedback\Identity\RequesterIdentity;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -100,6 +101,43 @@ final class FeedbackClientTest extends TestCase
 
         $this->expectException(FeedbackUnavailable::class);
         $this->expectExceptionMessage('503');
+
+        $client->list('a@b.org');
+    }
+
+    public function testMalformedDsnDisablesTheClientAndLogsWithoutTheDsn(): void
+    {
+        $logger = new BufferingLogger();
+        $client = new FeedbackClient(new MockHttpClient(static fn () => self::fail('No request expected')), 'https://s3cr3t@feedback.enabel.be/a/b', $logger);
+
+        self::assertFalse($client->isEnabled());
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        self::assertIsArray($logs[0]);
+        [$level, $message] = $logs[0];
+        self::assertSame('error', $level);
+        self::assertIsString($message);
+        self::assertStringContainsString('Invalid Feedback DSN', $message);
+        self::assertStringNotContainsString('s3cr3t', $message);
+        $this->expectException(FeedbackUnavailable::class);
+
+        $client->list('a@b.org');
+    }
+
+    public function testNotFoundOnDeclareIsFeedbackUnavailable(): void
+    {
+        $client = $this->client(new MockResponse('{}', ['http_code' => 404]));
+
+        $this->expectException(FeedbackUnavailable::class);
+
+        $client->declare(new RequesterIdentity('a@b.org', 'A B', 'fr', false, []), 'bug', 'T', [], []);
+    }
+
+    public function testNotFoundOnListIsFeedbackUnavailable(): void
+    {
+        $client = $this->client(new MockResponse('{}', ['http_code' => 404]));
+
+        $this->expectException(FeedbackUnavailable::class);
 
         $client->list('a@b.org');
     }
