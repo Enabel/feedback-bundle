@@ -16,6 +16,7 @@ use Enabel\Feedback\Client\FeedbackUnavailable;
 use Enabel\Feedback\Client\TicketNotFound;
 use Enabel\Feedback\Client\ValidationFailed;
 use Enabel\Feedback\Identity\RequesterIdentity;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -75,6 +76,91 @@ final class FeedbackClientTest extends TestCase
         $this->client(new MockResponse('[]'))->list('a@b.org');
 
         self::assertEquals(5.0, $this->requests[0]['options']['timeout']);
+    }
+
+    public function testRequestsAreCappedInTotalDurationAndFollowNoRedirect(): void
+    {
+        $this->client(new MockResponse('[]'))->list('a@b.org');
+
+        // A Feedback that trickles bytes would otherwise hold a PHP worker of the host for ever.
+        self::assertEquals(15.0, $this->requests[0]['options']['max_duration']);
+        self::assertSame(0, $this->requests[0]['options']['max_redirects']);
+    }
+
+    public function testAttachmentsGetALongerTotalDuration(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'feedback');
+        file_put_contents($path, 'PNGDATA');
+
+        try {
+            $this->client(new MockResponse('{}', ['http_code' => 201]))->attach('IMPALA-1', 'a@b.org', new UploadedFile($path, 'screen.png', 'image/png', null, true));
+        } finally {
+            unlink($path);
+        }
+
+        self::assertEquals(30.0, $this->requests[0]['options']['max_duration']);
+        self::assertSame(0, $this->requests[0]['options']['max_redirects']);
+    }
+
+    public function testRedirectIsNotFollowedAndIsFeedbackUnavailable(): void
+    {
+        $client = $this->client(new MockResponse('', ['http_code' => 302, 'response_headers' => ['Location' => 'https://elsewhere.test/']]));
+
+        $this->expectException(FeedbackUnavailable::class);
+
+        $client->list('a@b.org');
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function rejectedCredentials(): iterable
+    {
+        yield '401' => [401];
+        yield '403' => [403];
+    }
+
+    #[DataProvider('rejectedCredentials')]
+    public function testRejectedTokenIsLoggedOnceWithoutTheSecret(int $status): void
+    {
+        $logger = new BufferingLogger();
+        $client = new FeedbackClient(new MockHttpClient([
+            new MockResponse('{}', ['http_code' => $status]),
+            new MockResponse('{}', ['http_code' => $status]),
+        ]), self::DSN, $logger);
+
+        foreach ([1, 2] as $attempt) {
+            try {
+                $client->list('a@b.org');
+                self::fail('FeedbackUnavailable expected');
+            } catch (FeedbackUnavailable) {
+            }
+        }
+
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs, 'one warning, not one per request');
+        self::assertIsArray($logs[0]);
+        [$level, $message] = $logs[0];
+        self::assertSame('warning', $level);
+        self::assertIsString($message);
+        self::assertStringContainsString((string) $status, $message);
+        self::assertStringContainsString('FEEDBACK_DSN', $message);
+        self::assertStringNotContainsString('t0k3n', $message);
+        self::assertStringNotContainsString('Bearer', $message);
+        self::assertStringNotContainsString('feedback.enabel.be', $message);
+    }
+
+    public function testOtherFailuresAreNotLoggedAsCredentialProblems(): void
+    {
+        $logger = new BufferingLogger();
+        $client = new FeedbackClient(new MockHttpClient(new MockResponse('boom', ['http_code' => 503])), self::DSN, $logger);
+
+        try {
+            $client->list('a@b.org');
+        } catch (FeedbackUnavailable) {
+        }
+
+        self::assertSame([], $logger->cleanLogs());
     }
 
     public function testTimeoutRaisesFeedbackUnavailable(): void

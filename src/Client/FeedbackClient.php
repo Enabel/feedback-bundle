@@ -26,9 +26,19 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final class FeedbackClient
 {
+    /** Idle timeout: a dead or silent Feedback is given up after this long. */
     private const float TIMEOUT = 5.0;
 
+    /** Total duration of a JSON call, so that a Feedback trickling bytes cannot hold a PHP worker of the host. */
+    private const float MAX_DURATION = 15.0;
+
+    /** Total duration of an attachment (up to 10 MB sent). */
+    private const float MAX_DURATION_ATTACHMENT = 30.0;
+
     private readonly ?Dsn $dsn;
+
+    /** Whether the rejected-credentials warning was logged (once per process, not once per request). */
+    private bool $credentialsWarned = false;
 
     /**
      * A malformed DSN never throws here (it comes from the environment and must not break the host
@@ -37,12 +47,12 @@ final class FeedbackClient
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         string $dsn = '',
-        ?LoggerInterface $logger = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
         try {
             $this->dsn = Dsn::parse($dsn);
         } catch (\InvalidArgumentException $e) {
-            $logger?->error('The Feedback widget is disabled: '.$e->getMessage());
+            $this->logger?->error('The Feedback widget is disabled: '.$e->getMessage());
             $this->dsn = null;
         }
     }
@@ -136,11 +146,12 @@ final class FeedbackClient
         $this->request('POST', $this->ticketPath($reference).'/attachments', [
             'headers' => ['Content-Type' => $form->getPreparedHeaders()->get('Content-Type')?->getBodyAsString() ?? 'multipart/form-data'] + $this->requesterHeader($email),
             'body' => $form->bodyToString(),
+            'max_duration' => self::MAX_DURATION_ATTACHMENT,
         ], true);
     }
 
     /**
-     * @param array{headers?: array<int|string, string>, json?: array<mixed>, body?: string} $options
+     * @param array{headers?: array<int|string, string>, json?: array<mixed>, body?: string, max_duration?: float} $options
      *
      * @return array<mixed>
      */
@@ -151,6 +162,9 @@ final class FeedbackClient
         }
 
         $options['timeout'] = self::TIMEOUT;
+        $options['max_duration'] ??= self::MAX_DURATION;
+        // The API never redirects; following one would carry the token elsewhere for nothing.
+        $options['max_redirects'] = 0;
         $options['auth_bearer'] = $this->dsn->token;
         $options['headers'] = ['Accept' => 'application/json', ...$options['headers'] ?? []];
 
@@ -178,6 +192,10 @@ final class FeedbackClient
             throw new TicketNotFound('Ticket not found.');
         }
 
+        if (401 === $status || 403 === $status) {
+            $this->warnRejectedCredentials($status);
+        }
+
         if (422 === $status) {
             $errors = [];
             $body = $response->toArray(false)['errors'] ?? [];
@@ -189,6 +207,20 @@ final class FeedbackClient
         }
 
         throw new FeedbackUnavailable(\sprintf('The Feedback application answered HTTP %d.', $status));
+    }
+
+    /**
+     * Otherwise a wrong or revoked DSN would only show as users' "Feedback is not responding". Never the DSN,
+     * the token or the request headers.
+     */
+    private function warnRejectedCredentials(int $status): void
+    {
+        if ($this->credentialsWarned) {
+            return;
+        }
+        $this->credentialsWarned = true;
+
+        $this->logger?->warning(\sprintf('The Feedback application refused the token of the widget (HTTP %d): FEEDBACK_DSN is wrong, or its token was rotated or revoked.', $status));
     }
 
     /**
