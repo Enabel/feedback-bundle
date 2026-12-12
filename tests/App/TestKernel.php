@@ -15,6 +15,7 @@ use Enabel\Feedback\Client\FeedbackClient;
 use Enabel\Feedback\EnabelFeedbackBundle;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
 use Enabel\Feedback\Tests\Fixtures\UnreachableSessionTokenStorage;
+use Symfony\Bundle\FrameworkBundle\Controller\TemplateController;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
@@ -171,11 +172,16 @@ final class TestKernel extends Kernel
     {
         $routes->import(__DIR__.'/../../config/routes.php');
 
+        // TemplateController directly: RouteConfigurator::template() does not exist in every Symfony 8 release.
         $routes->add('page', '/page/{_locale}')
-            ->template('page.html.twig')
-            ->defaults(['_locale' => 'en'])
+            ->controller(TemplateController::class)
+            ->defaults(['template' => 'page.html.twig', '_locale' => 'en'])
             ->requirements(['_locale' => 'en|fr']);
-        $routes->add('error_page', '/error-page')->template('error_page.html.twig');
-        $routes->add('standalone_error_page', '/standalone-error-page')->template('standalone_error_page.html.twig');
+        $routes->add('error_page', '/error-page')
+            ->controller(TemplateController::class)
+            ->defaults(['template' => 'error_page.html.twig']);
+        $routes->add('standalone_error_page', '/standalone-error-page')
+            ->controller(TemplateController::class)
+            ->defaults(['template' => 'standalone_error_page.html.twig']);
     }
 }

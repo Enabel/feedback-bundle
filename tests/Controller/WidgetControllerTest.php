@@ -14,11 +14,9 @@ namespace Enabel\Feedback\Tests\Controller;
 use Enabel\Feedback\Tests\App\TestKernel;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -340,14 +338,8 @@ final class WidgetControllerTest extends WebTestCase
         $client->loginUser(new InMemoryUser('jane@enabel.be', 'x', ['ROLE_USER']), 'main');
 
         // Stores the CSRF token in the session of the logged-in browser, as the page would have.
-        $container = static::getContainer();
-        $cookie = $client->getCookieJar()->get('MOCKSESSID');
-        self::assertInstanceOf(Cookie::class, $cookie);
-        $factory = $container->get('session.factory');
-        self::assertInstanceOf(SessionFactoryInterface::class, $factory);
-        $session = $factory->createSession();
-        $session->setId($cookie->getValue());
-        $session->start();
+        $session = $client->getSession();
+        self::assertNotNull($session);
         $session->set('_csrf/enabel_feedback', self::CSRF);
         if ($impersonating) {
             $admin = new InMemoryUser('admin@enabel.be', 'x', ['ROLE_ADMIN', 'ROLE_ALLOWED_TO_SWITCH']);
