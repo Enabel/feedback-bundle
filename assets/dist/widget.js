@@ -254,8 +254,11 @@ export function defineWidgetController(Controller) {
             return this.type === 'bug' ? this.errorEventId : null;
         }
 
+        // The widget sends its forms itself (submit, reply): host listeners on document, e.g. one that
+        // relabels and disables every submit button, must not take its buttons over.
         async submit(event) {
             event.preventDefault();
+            event.stopPropagation();
             if (this.busy || !this.validate()) {
                 return;
             }
@@ -716,6 +719,7 @@ export function defineWidgetController(Controller) {
 
         async reply(event) {
             event.preventDefault();
+            event.stopPropagation();
             const reference = this.reference;
             const body = this.replyBodyTarget.value.trim();
             this.replyErrorTarget.hidden = true;

@@ -87,6 +87,25 @@ final class WidgetAssetsTest extends TestCase
         self::assertSame($bound, $guarded);
     }
 
+    /**
+     * The widget sends its forms itself: a host listener on document "submit" (Impala relabels and disables
+     * the submit button of every form it sees) must not take the widget's buttons over.
+     */
+    public function testEverySubmitActionKeepsTheEventFromTheHost(): void
+    {
+        preg_match_all('/submit->\{\{ c \}\}#(\w+)/', (string) file_get_contents(self::ROOT.'/templates/components/Widget.html.twig'), $bound);
+        $source = (string) file_get_contents(self::ROOT.'/assets/dist/widget.js');
+
+        self::assertNotSame([], $bound[1]);
+        foreach (array_unique($bound[1]) as $method) {
+            self::assertMatchesRegularExpression(
+                '/^\s+(?:async )?'.$method.'\(event\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);/m',
+                $source,
+                \sprintf('"%s" must stop the submit event before anything else.', $method),
+            );
+        }
+    }
+
     public function testCataloguesHaveEveryLabelInBothLocalesSorted(): void
     {
         $labels = (new \ReflectionClassConstant(Widget::class, 'LABELS'))->getValue();
