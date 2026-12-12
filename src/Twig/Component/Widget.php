@@ -11,28 +11,25 @@ declare(strict_types=1);
 
 namespace Enabel\Feedback\Twig\Component;
 
-use Enabel\Feedback\Client\FeedbackClient;
 use Enabel\Feedback\Context\LastSentryEventId;
 use Enabel\Feedback\Controller\WidgetController;
+use Enabel\Feedback\Twig\WidgetVisibility;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
-use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * <twig:Enabel:Feedback:Widget /> in the layout, <twig:Enabel:Feedback:Widget :error="true" /> in the
  * error template. Renders nothing when the bundle is disabled, when the host lacks the security services
- * or the routes, and for an anonymous visitor: the widget never breaks the host page.
+ * or the routes, and for an anonymous visitor: the widget never breaks the host page. In error mode the
+ * widget stays hidden until its controller connects, so a page whose scripts fail shows no dead button.
  */
 final class Widget
 {
     public const string DOMAIN = 'EnabelFeedback';
 
     /** Placeholder the browser replaces with the reference of a ticket. */
-    public const string REFERENCE_PLACEHOLDER = '__reference__';
+    public const string REFERENCE_PLACEHOLDER = WidgetVisibility::REFERENCE_PLACEHOLDER;
 
     /** Every label of the widget, rendered by Twig and handed to the Stimulus controller. */
     private const array LABELS = [
@@ -102,22 +99,17 @@ final class Widget
     private array|false|null $urls = null;
 
     public function __construct(
-        private readonly FeedbackClient $client,
+        private readonly WidgetVisibility $visibility,
         private readonly RequestStack $requestStack,
-        private readonly UrlGeneratorInterface $urlGenerator,
         private readonly LastSentryEventId $lastSentryEventId,
         private readonly ?TranslatorInterface $translator = null,
-        private readonly ?TokenStorageInterface $tokenStorage = null,
         private readonly ?CsrfTokenManagerInterface $csrfTokenManager = null,
     ) {
     }
 
     public function isVisible(): bool
     {
-        return $this->client->isEnabled()
-            && null !== $this->csrfTokenManager
-            && $this->tokenStorage?->getToken()?->getUser() instanceof UserInterface
-            && \is_array($this->getUrls());
+        return $this->visibility->isVisible();
     }
 
     /**
@@ -125,19 +117,7 @@ final class Widget
      */
     public function getUrls(): array|false
     {
-        if (null !== $this->urls) {
-            return $this->urls;
-        }
-
-        try {
-            return $this->urls = [
-                'declare' => $this->urlGenerator->generate('enabel_feedback_declare'),
-                'list' => $this->urlGenerator->generate('enabel_feedback_list'),
-                'ticket' => $this->urlGenerator->generate('enabel_feedback_show', ['reference' => self::REFERENCE_PLACEHOLDER]),
-            ];
-        } catch (RoutingException) {
-            return $this->urls = false;
-        }
+        return $this->urls ??= $this->visibility->urls();
     }
 
     public function getCsrfToken(): string

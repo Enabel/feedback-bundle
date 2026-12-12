@@ -11,7 +11,7 @@
                 "fetch": "lazy",
                 "enabled": true,
                 "autoimport": {
-                    "@enabel/feedback-bundle/dist/feedback-widget.css": true
+                    "@enabel/feedback-bundle/feedback-widget.css": true
                 }
             }
         },

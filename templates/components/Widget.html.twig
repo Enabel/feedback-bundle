@@ -6,7 +6,8 @@
     {% set c = 'enabel--feedback--widget' %}
     {% set l = this.labels %}
     {% set urls = this.urls %}
-    <div {{ attributes.defaults({class: 'fbk-widget'}) }}
+    {# In error mode the scripts may fail to load (error page): hidden until the controller connects. #}
+    <div {{ attributes.defaults({class: 'fbk-widget'}) }}{{ error ? ' hidden' }}
         data-controller="{{ c }}"
         data-{{ c }}-declare-url-value="{{ urls.declare }}"
         data-{{ c }}-list-url-value="{{ urls.list }}"

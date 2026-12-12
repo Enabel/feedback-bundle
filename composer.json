@@ -33,6 +33,7 @@
         "ergebnis/composer-normalize": "^2.48",
         "phpunit/phpunit": "^13.0",
         "sentry/sentry": "^4.0",
+        "symfony/asset": "^8.0",
         "symfony/asset-mapper": "^8.0",
         "symfony/browser-kit": "^8.0",
         "symfony/css-selector": "^8.0",

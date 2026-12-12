@@ -17,7 +17,9 @@ use Enabel\Feedback\Context\LastSentryEventId;
 use Enabel\Feedback\Controller\WidgetController;
 use Enabel\Feedback\Identity\DefaultRequesterResolver;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
+use Enabel\Feedback\Twig\Component\StandaloneAssets;
 use Enabel\Feedback\Twig\Component\Widget;
+use Enabel\Feedback\Twig\WidgetVisibility;
 
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
@@ -50,20 +52,39 @@ return static function (ContainerConfigurator $container): void {
         ->public()
         ->tag('controller.service_arguments');
 
-    $services->set(Widget::class)
+    $services->set(WidgetVisibility::class)
         ->args([
             '$client' => service(FeedbackClient::class),
-            '$requestStack' => service('request_stack'),
             '$urlGenerator' => service('router'),
+            '$tokenStorage' => service('security.token_storage')->nullOnInvalid(),
+            '$csrfTokenManager' => service('security.csrf.token_manager')->nullOnInvalid(),
+        ]);
+
+    $services->set(Widget::class)
+        ->args([
+            '$visibility' => service(WidgetVisibility::class),
+            '$requestStack' => service('request_stack'),
             '$lastSentryEventId' => service(LastSentryEventId::class),
             '$translator' => service('translator')->nullOnInvalid(),
-            '$tokenStorage' => service('security.token_storage')->nullOnInvalid(),
             '$csrfTokenManager' => service('security.csrf.token_manager')->nullOnInvalid(),
         ])
         ->tag('twig.component', [
             'key' => 'Enabel:Feedback:Widget',
             'template' => '@EnabelFeedback/components/Widget.html.twig',
             'expose_public_props' => true,
+        ]);
+
+    // A host without AssetMapper or the Asset component gets no standalone assets, not a container error.
+    $services->set(StandaloneAssets::class)
+        ->args([
+            '$visibility' => service(WidgetVisibility::class),
+            '$assetMapper' => service('asset_mapper')->nullOnInvalid(),
+            '$importMapConfigReader' => service('asset_mapper.importmap.config_reader')->nullOnInvalid(),
+            '$packages' => service('assets.packages')->nullOnInvalid(),
+        ])
+        ->tag('twig.component', [
+            'key' => 'Enabel:Feedback:StandaloneAssets',
+            'template' => '@EnabelFeedback/components/StandaloneAssets.html.twig',
         ]);
 
     // The host application aliases its own resolver to the interface when its user model differs.

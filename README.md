@@ -29,22 +29,43 @@ composer require enabel/feedback-bundle
             "enabled": true,
             "fetch": "lazy",
             "autoimport": {
-                "@enabel/feedback-bundle/dist/feedback-widget.css": true
+                "@enabel/feedback-bundle/feedback-widget.css": true
             }
         }
     }
     ```
 
-    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`; the stylesheet comes with the controller, nothing to import in `app.js`.
-5. Place the component in the base layout, and in the error template with `error`:
+    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`, so the logical paths have no `dist/` (`bin/console debug:asset-map | grep feedback`); the stylesheet comes with the controller, nothing to import in `app.js`. A `controllers.json` written by an earlier version of the bundle has `@enabel/feedback-bundle/dist/feedback-widget.css`: it works too (StimulusBundle falls back to the file in the package directory), no need to change it.
+5. Place the component in the base layout:
 
     ```twig
     {# templates/base.html.twig, at the end of the body #}
     <twig:Enabel:Feedback:Widget />
-
-    {# templates/bundles/TwigBundle/Exception/error.html.twig #}
-    <twig:Enabel:Feedback:Widget :error="true" />
     ```
+
+6. Add it to the error page (see [Error page](#error-page)).
+
+## Error page
+
+The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-contained page that loads no import map and no Stimulus on purpose (it must keep working when the asset pipeline is broken; `importmap()` throws at render time when an entrypoint or a mapped file is missing). The widget therefore comes with its own assets, through a second component, one line in each block of the error page. This needs `enabel/ux` from the release that contains the ErrorPage `head` and `body_end` blocks.
+
+```twig
+{# templates/bundles/TwigBundle/Exception/error.html.twig #}
+<twig:Enabel:Ux:ErrorPage
+    :statusCode="status_code"
+    title="{{ 'app.error.title'|trans }}"
+    message="{{ 'app.error.message'|trans }}"
+>
+    <twig:block name="head"><twig:Enabel:Feedback:StandaloneAssets /></twig:block>
+    <twig:block name="body_end"><twig:Enabel:Feedback:Widget :error="true" /></twig:block>
+</twig:Enabel:Ux:ErrorPage>
+```
+
+- `<twig:Enabel:Feedback:StandaloneAssets />` renders the widget's stylesheet and one module script, `standalone.js`. That script imports the application's own Stimulus (the file behind `@hotwired/stimulus` in `importmap.php`, no second copy) and the widget by URL, then starts the widget. Every URL is resolved by AssetMapper on the server and digested; there is no import map and no inline script, so a Content Security Policy needs nothing more than `'self'` in `script-src` and `style-src` (and `connect-src`, as on every page), no `'unsafe-inline'`, no nonce.
+- `:error="true"`: the button draws attention, "bug" is preselected and the Sentry event of the error is attached to the declaration.
+- **Fail-soft.** The error page never fails because of the widget. `StandaloneAssets` renders nothing when the widget is off (empty DSN, anonymous visitor, no security services or routes), when AssetMapper or the Asset component is absent, when `importmap.php` has no `@hotwired/stimulus` or cannot be read, or when any of the files is missing; it never throws. In error mode the widget is rendered hidden and only shows once its controller connects, so a script that is missing, blocked or failing leaves a complete error page without a dead button.
+- On a page that has an import map, `standalone.js` does nothing (StimulusBundle starts the widget there): adding `StandaloneAssets` to a normal page never starts Stimulus twice nor registers the controller twice.
+- An error raised before the firewall (a 404 on an unknown URL, for instance) has no logged-in user: no widget there.
 
 ## Widget
 
@@ -82,13 +103,22 @@ services:
 
 ## Routes
 
-Import the routes in the host application (`config/routes/enabel_feedback.php`):
+Import the routes in the host application, in YAML (`config/routes/enabel_feedback.yaml`):
+
+```yaml
+enabel_feedback:
+    resource: '@EnabelFeedbackBundle/config/routes.php'
+```
+
+or in PHP (`config/routes/enabel_feedback.php`):
 
 ```php
 return static function (RoutingConfigurator $routes): void {
     $routes->import('@EnabelFeedbackBundle/config/routes.php');
 };
 ```
+
+The resource is the bundle's PHP route file in both cases.
 
 They live under `/_feedback` and need `symfony/security-bundle` with a firewall covering that path, and `framework.csrf_protection`. Every endpoint answers 404 when the widget is disabled, 401 to an anonymous user and 403 without a valid `X-CSRF-Token` header (token id `enabel_feedback`).
 

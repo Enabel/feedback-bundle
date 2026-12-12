@@ -31,7 +31,8 @@ use Symfony\UX\TwigComponent\TwigComponentBundle;
 /**
  * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any,
  * and with or without the security services (SecurityBundle, CSRF protection, each on its own). Public aliases give the
- * tests access to the bundle's services; /page/{_locale} and /error-page render the widget.
+ * tests access to the bundle's services; /page/{_locale} and /error-page render the widget, /standalone-error-page
+ * renders it with its standalone assets on a page that has no import map, as an error page does.
  */
 final class TestKernel extends Kernel
 {
@@ -46,12 +47,14 @@ final class TestKernel extends Kernel
     }
 
     /**
-     * @param array<string, mixed>|null $feedback configuration of enabel_feedback, null for none
+     * @param array<string, mixed>|null $feedback    configuration of enabel_feedback, null for none
+     * @param array<string, mixed>      $assetMapper framework.asset_mapper options replacing the defaults (fixture import map, excluded patterns)
      */
     public function __construct(
         private readonly ?array $feedback = null,
         private readonly bool $security = true,
         private readonly bool $csrf = true,
+        private readonly array $assetMapper = [],
     ) {
         parent::__construct('test', true);
 
@@ -71,12 +74,12 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf])).'/cache';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper])).'/cache';
     }
 
     public function getLogDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf])).'/log';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper])).'/log';
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -91,6 +94,11 @@ final class TestKernel extends Kernel
             'session' => ['handler_id' => null, 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
             'default_locale' => 'en',
             'translator' => ['fallbacks' => ['en']],
+            // The host's own assets: an import map whose "@hotwired/stimulus" entry points to a stand-in file.
+            'asset_mapper' => $this->assetMapper + [
+                'paths' => [__DIR__.'/assets' => ''],
+                'importmap_path' => __DIR__.'/importmap.php',
+            ],
         ]);
 
         $container->loadFromExtension('twig', ['default_path' => __DIR__.'/templates']);
@@ -129,5 +137,6 @@ final class TestKernel extends Kernel
             ->defaults(['_locale' => 'en'])
             ->requirements(['_locale' => 'en|fr']);
         $routes->add('error_page', '/error-page')->template('error_page.html.twig');
+        $routes->add('standalone_error_page', '/standalone-error-page')->template('standalone_error_page.html.twig');
     }
 }

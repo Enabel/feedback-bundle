@@ -11,6 +11,8 @@
     box-sizing: border-box;
 }
 
+/* The widget itself is hidden in error mode until its controller connects. */
+.fbk-widget[hidden],
 .fbk-widget [hidden] {
     display: none !important;
 }

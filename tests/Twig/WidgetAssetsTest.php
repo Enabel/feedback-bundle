@@ -46,8 +46,26 @@ final class WidgetAssetsTest extends TestCase
         self::assertNotNull($main);
         self::assertSame('@enabel/feedback-bundle/widget_controller.js', $main->logicalPath);
 
-        self::assertSame(['@enabel/feedback-bundle/dist/feedback-widget.css' => true], $widget['autoimport'] ?? null);
-        self::assertNotNull($assetMapper->getAssetFromSourcePath((string) realpath(self::ROOT.'/assets/dist/feedback-widget.css')));
+        self::assertSame(['@enabel/feedback-bundle/feedback-widget.css' => true], $widget['autoimport'] ?? null);
+        self::assertSame('@enabel/feedback-bundle/feedback-widget.css', $assetMapper->getAssetFromSourcePath((string) realpath(self::ROOT.'/assets/dist/feedback-widget.css'))?->logicalPath);
+    }
+
+    /**
+     * The modules loaded on a page without import map cannot use a bare import (nothing would resolve it) nor a
+     * relative one (it would resolve to the undigested URL, which only an import map redirects): they get every
+     * URL from the page instead.
+     */
+    public function testStandaloneModulesHaveNoStaticImport(): void
+    {
+        foreach (['widget.js', 'standalone.js'] as $file) {
+            $source = (string) file_get_contents(self::ROOT.'/assets/dist/'.$file);
+            self::assertDoesNotMatchRegularExpression('/^\s*import\s/m', $source, $file);
+            self::assertDoesNotMatchRegularExpression('/\bimport\s*\(\s*[\'"]/', $source, $file.': no import() of a literal specifier');
+        }
+
+        $controller = (string) file_get_contents(self::ROOT.'/assets/dist/widget_controller.js');
+        self::assertMatchesRegularExpression("#^import \\{ Controller \\} from '@hotwired/stimulus';$#m", $controller);
+        self::assertMatchesRegularExpression("#^import \\{ defineWidgetController \\} from '\\./widget\\.js';$#m", $controller);
     }
 
     public function testCataloguesHaveEveryLabelInBothLocalesSorted(): void

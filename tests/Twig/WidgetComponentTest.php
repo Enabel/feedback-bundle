@@ -120,6 +120,7 @@ final class WidgetComponentTest extends WebTestCase
         $widget = $this->widget($client->request('GET', '/page'));
 
         self::assertSame('enabel--feedback--widget', $widget->attr('data-controller'));
+        self::assertNull($widget->attr('hidden'), 'outside error mode the button shows before the controller loads');
         self::assertSame('page', $widget->attr(self::PREFIX.'route-value'));
         self::assertSame('false', $widget->attr(self::PREFIX.'error-value'));
         self::assertNull($widget->attr(self::PREFIX.'sentry-event-id-value'));
@@ -148,6 +149,8 @@ final class WidgetComponentTest extends WebTestCase
         $widget = $this->widget($client->request('GET', '/error-page'));
 
         self::assertSame('true', $widget->attr(self::PREFIX.'error-value'));
+        // On an error page the scripts may fail to load: the button only shows once its controller connects.
+        self::assertNotNull($widget->attr('hidden'));
         self::assertSame((string) $eventId, $widget->attr(self::PREFIX.'sentry-event-id-value'));
         self::assertCount(1, $widget->filter('button.fbk-fab.fbk-fab--alert'));
         self::assertCount(1, $widget->filter('input[name="type"][value="bug"][checked]'));
