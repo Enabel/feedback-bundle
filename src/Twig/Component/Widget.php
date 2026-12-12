@@ -21,8 +21,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * <twig:Enabel:Feedback:Widget /> in the layout, <twig:Enabel:Feedback:Widget :error="true" /> in the
  * error template. Renders nothing when the bundle is disabled, when the host lacks the security services
- * or the routes, and for an anonymous visitor: the widget never breaks the host page. In error mode the
- * widget stays hidden until its controller connects, so a page whose scripts fail shows no dead button.
+ * or the routes, and for an anonymous visitor: the widget never breaks the host page. The widget is rendered
+ * hidden and shows when its controller connects: never unstyled in the page flow (the stylesheet comes with the
+ * lazy controller), and on an error page whose scripts fail, no dead button.
  */
 final class Widget
 {
@@ -43,7 +44,9 @@ final class Widget
         'detail.you',
         'error.attachment_unavailable',
         'error.bad_request',
+        'error.file_too_large',
         'error.invalid',
+        'error.kept',
         'error.notice',
         'error.reference_unknown',
         'error.session',
@@ -98,6 +101,8 @@ final class Widget
     /** @var array{declare: string, list: string, ticket: string}|false|null */
     private array|false|null $urls = null;
 
+    private ?string $csrfToken = null;
+
     public function __construct(
         private readonly WidgetVisibility $visibility,
         private readonly RequestStack $requestStack,
@@ -109,7 +114,22 @@ final class Widget
 
     public function isVisible(): bool
     {
-        return $this->visibility->isVisible();
+        if (!$this->visibility->isVisible()) {
+            return false;
+        }
+        if (!$this->error) {
+            return true;
+        }
+
+        // The error page must render even when the session store that holds the CSRF token has failed
+        // (Twig cannot catch): read the token now, and render nothing rather than break the page.
+        try {
+            $this->getCsrfToken();
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -122,7 +142,7 @@ final class Widget
 
     public function getCsrfToken(): string
     {
-        return $this->csrfTokenManager?->getToken(WidgetController::CSRF_TOKEN_ID)->getValue() ?? '';
+        return $this->csrfToken ??= $this->csrfTokenManager?->getToken(WidgetController::CSRF_TOKEN_ID)->getValue() ?? '';
     }
 
     public function getRoute(): string

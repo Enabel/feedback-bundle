@@ -14,6 +14,7 @@ namespace Enabel\Feedback\Tests\App;
 use Enabel\Feedback\Client\FeedbackClient;
 use Enabel\Feedback\EnabelFeedbackBundle;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
+use Enabel\Feedback\Tests\Fixtures\UnreachableSessionTokenStorage;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
@@ -31,7 +32,7 @@ use Symfony\UX\TwigComponent\TwigComponentBundle;
 
 /**
  * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any,
- * and with or without the security services (SecurityBundle, CSRF protection, each on its own). Public aliases give the
+ * and with or without the security services (SecurityBundle, CSRF protection, each on its own), or with a session store that fails. Public aliases give the
  * tests access to the bundle's services; /page/{_locale} and /error-page render the widget, /standalone-error-page
  * renders it with its standalone assets on a page that has no import map, as an error page does.
  */
@@ -59,6 +60,7 @@ final class TestKernel extends Kernel
      * @param array<string, mixed>|null $feedback    configuration of enabel_feedback, null for none
      * @param array<string, mixed>      $assetMapper framework.asset_mapper options replacing the defaults (fixture import map, excluded patterns)
      * @param bool                      $assets      whether the Asset component (assets.packages) is enabled
+     * @param bool                      $sessionDown whether the session store fails when the CSRF token is read
      */
     public function __construct(
         private readonly ?array $feedback = null,
@@ -66,6 +68,7 @@ final class TestKernel extends Kernel
         private readonly bool $csrf = true,
         private readonly array $assetMapper = [],
         private readonly bool $assets = true,
+        private readonly bool $sessionDown = false,
     ) {
         parent::__construct('test', true);
 
@@ -85,12 +88,12 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, null !== self::$logger])).'/cache';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, $this->sessionDown, null !== self::$logger])).'/cache';
     }
 
     public function getLogDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, null !== self::$logger])).'/log';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, $this->sessionDown, null !== self::$logger])).'/log';
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -141,6 +144,17 @@ final class TestKernel extends Kernel
                 public function process(ContainerBuilder $container): void
                 {
                     $container->setDefinition('http_client', (new Definition(HttpClientInterface::class))->setFactory([TestKernel::class, 'httpClient']));
+                }
+            });
+        }
+
+        if ($this->sessionDown) {
+            $container->addCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    if ($container->hasDefinition('security.csrf.token_storage')) {
+                        $container->setDefinition('security.csrf.token_storage', new Definition(UnreachableSessionTokenStorage::class));
+                    }
                 }
             });
         }

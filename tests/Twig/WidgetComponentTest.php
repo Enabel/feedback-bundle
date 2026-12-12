@@ -37,12 +37,14 @@ final class WidgetComponentTest extends WebTestCase
 
     private static bool $csrf = true;
 
+    private static bool $sessionDown = false;
+
     /**
      * @param array<string, mixed> $options
      */
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new TestKernel(self::$config, self::$security, self::$csrf);
+        return new TestKernel(self::$config, self::$security, self::$csrf, sessionDown: self::$sessionDown);
     }
 
     protected function setUp(): void
@@ -57,6 +59,7 @@ final class WidgetComponentTest extends WebTestCase
         self::$config = ['dsn' => self::DSN];
         self::$security = true;
         self::$csrf = true;
+        self::$sessionDown = false;
         parent::tearDown();
     }
 
@@ -122,7 +125,8 @@ final class WidgetComponentTest extends WebTestCase
         $widget = $this->widget($client->request('GET', '/page'));
 
         self::assertSame('enabel--feedback--widget', $widget->attr('data-controller'));
-        self::assertNull($widget->attr('hidden'), 'outside error mode the button shows before the controller loads');
+        // The stylesheet comes with the lazy controller: the widget shows once its controller activates, never unstyled.
+        self::assertNotNull($widget->attr('hidden'));
         self::assertSame('page', $widget->attr(self::PREFIX.'route-value'));
         self::assertSame('false', $widget->attr(self::PREFIX.'error-value'));
         self::assertNull($widget->attr(self::PREFIX.'sentry-event-id-value'));
@@ -174,6 +178,30 @@ final class WidgetComponentTest extends WebTestCase
         self::assertCount(1, $widget->filter('button.fbk-fab.fbk-fab--alert'));
         self::assertCount(1, $widget->filter('input[name="type"][value="bug"][checked]'));
         self::assertCount(1, $widget->filter('.fbk-error-notice:not([hidden])'));
+    }
+
+    public function testErrorModeRendersNothingWhenTheSessionStoreFails(): void
+    {
+        self::$sessionDown = true;
+        $client = $this->loggedIn();
+
+        $crawler = $client->request('GET', '/error-page');
+
+        // The host's error page stays intact, without the widget.
+        self::assertResponseIsSuccessful();
+        self::assertSame('Oops, an error occurred', $crawler->filter('main')->text());
+        self::assertStringNotContainsString('fbk-', (string) $client->getResponse()->getContent());
+    }
+
+    public function testNormalModeStillFailsWhenTheSessionStoreFails(): void
+    {
+        self::$sessionDown = true;
+        $client = $this->loggedIn();
+
+        // Unchanged outside error mode: a broken session store is the host's error, not hidden by the widget.
+        $client->request('GET', '/page');
+
+        self::assertResponseStatusCodeSame(500);
     }
 
     public function testErrorModeWithoutSentryEventShowsNoBanner(): void

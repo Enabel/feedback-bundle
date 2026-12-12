@@ -6,8 +6,11 @@
     {% set c = 'enabel--feedback--widget' %}
     {% set l = this.labels %}
     {% set urls = this.urls %}
-    {# In error mode the scripts may fail to load (error page): hidden until the controller connects. #}
-    <div {{ attributes.defaults({class: 'fbk-widget'}) }}{{ error ? ' hidden' }}
+    {#
+        Hidden until the controller connects: its stylesheet comes with the lazy controller, so the markup would
+        otherwise sit unstyled in the page flow; on an error page the scripts may fail to load (no dead button).
+    #}
+    <div {{ attributes.defaults({class: 'fbk-widget'}) }} hidden
         data-controller="{{ c }}"
         data-{{ c }}-declare-url-value="{{ urls.declare }}"
         data-{{ c }}-list-url-value="{{ urls.list }}"
