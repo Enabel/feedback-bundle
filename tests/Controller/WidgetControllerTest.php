@@ -235,6 +235,20 @@ final class WidgetControllerTest extends WebTestCase
         self::assertCount(1, $this->upstream);
     }
 
+    public function testUploadRejectedByPhpIsTooLargeNotMissing(): void
+    {
+        $client = $this->browser(new MockResponse('{}', ['http_code' => 201]));
+        $this->logIn($client);
+
+        // What PHP hands over for a file above upload_max_filesize: no content, UPLOAD_ERR_INI_SIZE.
+        foreach ([\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE] as $error) {
+            $client->request('POST', '/_feedback/tickets/IMPALA-1/attachments', files: ['file' => new UploadedFile(__FILE__, 'huge.png', 'image/png', $error, true)], server: ['HTTP_X-CSRF-Token' => self::CSRF]);
+            self::assertResponseStatusCodeSame(413);
+            self::assertSame(['error' => 'file_too_large'], $this->decoded($client));
+        }
+        self::assertSame([], $this->upstream);
+    }
+
     public function testUnavailableUpstreamGives503(): void
     {
         $client = $this->browser(

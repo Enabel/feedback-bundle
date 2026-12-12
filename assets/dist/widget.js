@@ -4,6 +4,9 @@
  * with an import map (widget_controller.js) and on one without (standalone.js, error pages).
  * Talks only to the same-origin endpoints of the bundle (/_feedback), with the X-CSRF-Token header.
  * Every text that comes from the server is inserted with textContent, never as HTML.
+ * An expired session: the host's firewall answers with a redirect to its login page, not with the bundle's 401.
+ * Redirects are not followed (redirect: 'manual'); a redirect, a 401/403, or a success whose body is not the JSON
+ * the call expects (a login page) all mean "the session has expired, reload the page", never "try again".
  */
 
 const QUESTIONS = {
@@ -109,7 +112,8 @@ export function defineWidgetController(Controller) {
         }
 
         activate() {
-            // Error mode renders the widget hidden, so that a page whose scripts fail shows no dead button.
+            // The widget is rendered hidden: its stylesheet comes with this controller, and on an error page
+            // whose scripts fail there is no dead button.
             this.element.hidden = false;
 
             // A Bootstrap modal traps focus by listening to focusin on the document. While the panel is open
@@ -123,12 +127,43 @@ export function defineWidgetController(Controller) {
             this.element.addEventListener('focusin', this.keepFocus);
             this.element.addEventListener('keydown', this.onKeydown);
 
+            // Turbo (when the host uses it) caches a snapshot of the page before leaving it. The buttons this
+            // controller builds (list, files) lose their listeners in a snapshot: close and reset first. Without
+            // Turbo the event never fires.
+            this.onBeforeCache = () => this.resetForCache();
+            document.addEventListener('turbo:before-cache', this.onBeforeCache);
+
             this.openDeepLink();
         }
 
         deactivate() {
             this.element.removeEventListener('focusin', this.keepFocus);
             this.element.removeEventListener('keydown', this.onKeydown);
+            document.removeEventListener('turbo:before-cache', this.onBeforeCache);
+        }
+
+        // What a restored snapshot must not show: an open panel, built buttons without listeners, pending files,
+        // messages of a past call. What the user typed in the form stays.
+        resetForCache() {
+            this.panelTarget.hidden = true;
+            this.fabTarget.setAttribute('aria-expanded', 'false');
+            this.selectTab('declare');
+            this.sentTarget.hidden = true;
+            this.formTarget.hidden = false;
+            this.files = [];
+            this.renderFiles();
+            this.filesErrorTarget.hidden = true;
+            this.hideFormError();
+            this.listTarget.replaceChildren();
+            this.listTarget.hidden = false;
+            this.detailTarget.hidden = true;
+            this.threadTarget.replaceChildren();
+            this.hideMineError();
+            this.mineStatusTarget.textContent = '';
+            this.replyErrorTarget.hidden = true;
+            this.reference = null;
+            this.mineAction = null;
+            this.listRequested = false;
         }
 
         // Opening and closing
@@ -288,7 +323,7 @@ export function defineWidgetController(Controller) {
                 });
             } catch {
                 // Network failure: nothing was recorded, the user can send again.
-                this.showFormError(this.label('error.unavailable'), true);
+                this.showFormError(this.unavailableKept(), true);
                 this.setBusy(false);
 
                 return;
@@ -357,7 +392,8 @@ export function defineWidgetController(Controller) {
 
                 return;
             }
-            if (response.status === 401 || response.status === 403) {
+            // A success other than 201 is the login page the firewall sent: nothing was recorded.
+            if (this.sessionLost(response) || response.ok) {
                 this.showFormError(this.label('error.session'), false);
 
                 return;
@@ -367,7 +403,7 @@ export function defineWidgetController(Controller) {
 
                 return;
             }
-            this.showFormError(this.label('error.unavailable'), true);
+            this.showFormError(this.unavailableKept(), true);
         }
 
         fieldFor(path) {
@@ -570,8 +606,12 @@ export function defineWidgetController(Controller) {
         }
 
         async uploadError(response) {
-            if (response.status === 401 || response.status === 403) {
+            if (this.sessionLost(response) || response.ok) {
                 return this.label('error.session');
+            }
+            // Refused by the host's PHP (upload_max_filesize), before the bundle could relay it.
+            if (response.status === 413) {
+                return this.label('error.file_too_large');
             }
             if (response.status !== 422) {
                 return this.label('error.attachment_unavailable');
@@ -611,14 +651,15 @@ export function defineWidgetController(Controller) {
 
             try {
                 const response = await this.request(this.listUrlValue);
-                const tickets = response.ok ? await response.json() : null;
+                const tickets = response.ok ? await this.json(response) : null;
                 if (Array.isArray(tickets)) {
                     this.renderList(tickets);
 
                     return;
                 }
                 if (!silent) {
-                    this.mineFailed(response);
+                    // A success that is not a list is the login page the firewall sent.
+                    this.mineFailed(response.ok ? null : response);
                 }
             } catch {
                 if (!silent) {
@@ -661,7 +702,14 @@ export function defineWidgetController(Controller) {
 
                     return;
                 }
-                this.renderDetail(await response.json());
+                const ticket = await this.json(response);
+                if (ticket === null || typeof ticket !== 'object' || typeof ticket.reference !== 'string') {
+                    // A success that is not a ticket is the login page the firewall sent.
+                    this.mineFailed(null);
+
+                    return;
+                }
+                this.renderDetail(ticket);
                 if (focus) {
                     this.detailReferenceTarget.focus();
                 }
@@ -746,7 +794,7 @@ export function defineWidgetController(Controller) {
                 }
                 this.showReplyError(await this.replyFailure(response));
             } catch {
-                this.showReplyError(this.label('error.unavailable'));
+                this.showReplyError(this.unavailableKept());
             } finally {
                 this.replySubmitTarget.disabled = false;
                 this.replySubmitTarget.setAttribute('aria-busy', 'false');
@@ -757,14 +805,14 @@ export function defineWidgetController(Controller) {
             if (response.status === 422) {
                 return Object.values((await this.json(response))?.errors ?? {}).map(String).join(' ') || this.label('error.invalid');
             }
-            if (response.status === 401 || response.status === 403) {
+            if (this.sessionLost(response) || response.ok) {
                 return this.label('error.session');
             }
             if (response.status === 400) {
                 return this.label('error.bad_request');
             }
 
-            return this.label('error.unavailable');
+            return this.unavailableKept();
         }
 
         showReplyError(message) {
@@ -773,15 +821,16 @@ export function defineWidgetController(Controller) {
             this.replyErrorTarget.scrollIntoView({ block: 'nearest' });
         }
 
+        // A null response: the call succeeded but did not answer the expected JSON (a login page).
         mineFailed(response) {
             this.mineStatusTarget.textContent = '';
-            if (response.status === 404) {
-                this.showMineError(this.label('detail.not_found'), false);
+            if (response === null || this.sessionLost(response)) {
+                this.showMineError(this.label('error.session'), false);
 
                 return;
             }
-            if (response.status === 401 || response.status === 403) {
-                this.showMineError(this.label('error.session'), false);
+            if (response.status === 404) {
+                this.showMineError(this.label('detail.not_found'), false);
 
                 return;
             }
@@ -830,7 +879,20 @@ export function defineWidgetController(Controller) {
                 headers,
                 body: json !== undefined ? JSON.stringify(json) : body,
                 credentials: 'same-origin',
+                // The endpoints never redirect: a redirect is the firewall sending an expired session to its login
+                // page, possibly on another origin (where following it would make fetch reject).
+                redirect: 'manual',
             });
+        }
+
+        // The session is gone: a redirect not followed (opaque, status 0), or the bundle's own 401 / 403.
+        sessionLost(response) {
+            return response.type === 'opaqueredirect' || response.status === 401 || response.status === 403;
+        }
+
+        // Only where the user typed something that is still there.
+        unavailableKept() {
+            return `${this.label('error.unavailable')} ${this.label('error.kept')}`;
         }
 
         async json(response) {

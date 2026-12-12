@@ -89,6 +89,10 @@ final readonly class WidgetController
     {
         return $this->relay($request, function (RequesterIdentity $requester) use ($request, $reference): JsonResponse {
             $file = $request->files->get('file');
+            // Above the host's upload_max_filesize PHP keeps no content: the widget says the file is too large.
+            if ($file instanceof UploadedFile && \in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true)) {
+                return $this->error('file_too_large', 413);
+            }
             if (!$file instanceof UploadedFile || !$file->isValid()) {
                 throw new ValidationFailed(['file' => 'required']);
             }
