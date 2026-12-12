@@ -35,7 +35,7 @@ composer require enabel/feedback-bundle
     }
     ```
 
-    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`, so the logical paths have no `dist/` (`bin/console debug:asset-map | grep feedback`); the stylesheet comes with the controller, nothing to import in `app.js`. The controller module imports `widget.js` (its body, shared with the error page), so a normal page loads one more small module than the controller itself. A `controllers.json` written by an earlier version of the bundle has `@enabel/feedback-bundle/dist/feedback-widget.css`: it works too (StimulusBundle falls back to the file in the package directory), no need to change it.
+    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`, so the logical paths have no `dist/` (`bin/console debug:asset-map | grep feedback`); the stylesheet comes with the controller, nothing to import in `app.js`. The controller module imports `widget.js` (its body, shared with the error page), so a normal page loads one more small module than the controller itself.
 5. Place the component in the base layout:
 
     ```twig
@@ -61,17 +61,20 @@ The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-
 </twig:Enabel:Ux:ErrorPage>
 ```
 
-The template serves every status, and error mode (alert button, "bug" preselected) only fits a server error: below 500 (a 403, or a 404 raised after the firewall) render nothing. The normal mode is not an option on this page: it shows the button before its controller connects, and without the controller loaded by the application's import map that button would be dead until then, or for good if the scripts fail.
+The template serves every status, and error mode (alert button, "bug" preselected) only fits a server error: below 500 (a 403, or a 404 raised after the firewall) render nothing. The normal mode is not an option on this page: its controller comes from the application's import map, which the error page does not load, so the widget would never show.
 
 - `<twig:Enabel:Feedback:StandaloneAssets />` renders the widget's stylesheet and one module script, `standalone.js`. That script imports the application's own Stimulus (the file behind `@hotwired/stimulus` in `importmap.php`, no second copy) and the widget by URL, then starts the widget. Every URL is resolved by AssetMapper on the server and digested; there is no import map and no inline script, so a Content Security Policy needs no `'unsafe-inline'` and no nonce: `'self'` in `script-src` and `style-src` (and `connect-src`, as on every page) is enough when the assets are served from the application's origin. An application that serves its assets from another origin (`framework.assets.base_urls`, a CDN) must allow that origin in `script-src` and `style-src`, as it already does for its other pages.
 - `:error="true"`: the button draws attention, "bug" is preselected and the Sentry event of the error is attached to the declaration.
-- **Fail-soft.** The error page never fails because of the widget. `StandaloneAssets` renders nothing when the widget is off (empty DSN, anonymous visitor, no security services or routes), when AssetMapper or the Asset component is absent, when `importmap.php` has no `@hotwired/stimulus` or cannot be read, or when any of the files is missing; it never throws. In error mode the widget is rendered hidden and only shows once its controller connects, so a script that is missing, blocked or failing leaves a complete error page without a dead button.
+- **Fail-soft.** The error page never fails because of the widget. `StandaloneAssets` renders nothing when the widget is off (empty DSN, anonymous visitor, no security services or routes), when AssetMapper or the Asset component is absent, when `importmap.php` has no `@hotwired/stimulus` or cannot be read, or when any of the files is missing; it never throws. In error mode the widget also renders nothing when the CSRF token cannot be read (a session store that fails while the error page renders). The widget is rendered hidden and only shows once its controller connects, so a script that is missing, blocked or failing leaves a complete error page without a dead button.
 - On a page that has an import map, `standalone.js` does nothing (StimulusBundle starts the widget there). On a page without one where Stimulus already runs (an error page rendered by Turbo, whose previous application keeps observing the document; an application built with Encore), `standalone.js` starts a second Stimulus application that registers only the widget: the controller then connects twice to the same element, and only the first one connected acts. The other ignores every action and takes over only if the first one disconnects, so a click is handled once and a declaration is sent once.
 - An error raised before the firewall (a 404 on an unknown URL, for instance) has no logged-in user: no widget there.
 
 ## Widget
 
 - The component renders nothing when the widget is disabled (empty DSN), when the host lacks the security services or the routes, and for an anonymous visitor.
+- The widget is rendered `hidden` and shows when its Stimulus controller connects: the stylesheet is loaded with the (lazy) controller, so the button never sits unstyled in the page.
+- With Turbo, the panel is closed and its transient state reset before Turbo caches the page (`turbo:before-cache`), so a page restored from the cache never shows an open panel with dead buttons. Without Turbo this does nothing.
+- Attachments go through the host's PHP before they are relayed: set `upload_max_filesize` and `post_max_size` to at least `10M` (the widget accepts files up to 10 MB). A file PHP refuses is reported to the user as too large.
 - It renders `data-*` attributes for the controller `enabel--feedback--widget`: the endpoint URLs, the CSRF token (id `enabel_feedback`), the current route, `error` and, on an error page, the id of the last Sentry event.
 - The styles are self-contained (classes prefixed with `fbk-`, the host's element styles reverted inside the widget), above Bootstrap modals (`z-index: 1100`), with the main colour read from `--bs-primary`.
 - A link to the host application with `?feedback=<reference>` (as in the e-mails sent to external requesters) opens the widget on that request.
@@ -79,7 +82,7 @@ The template serves every status, and error mode (alert button, "bug" preselecte
 
 ## Configuration
 
-One variable, on the model of `SENTRY_DSN`: the token is the user part of the URL, the host is the one of Feedback, the path is the application key.
+One variable, on the model of `SENTRY_DSN`: the token is the user part of the URL, the host is the one of Feedback, the path is the application key. The application key is informative (it says which application the DSN is for, and is checked to be present): the token alone selects the application on the Feedback side.
 
 ``` bash
 FEEDBACK_DSN=https://<token>@feedback.enabel.be/impala
@@ -91,7 +94,11 @@ enabel_feedback:
     dsn: '%env(FEEDBACK_DSN)%' # the default
 ```
 
-An empty or unset `FEEDBACK_DSN` disables the widget, without any container error. A malformed DSN written literally in the configuration stops the container build. A malformed `FEEDBACK_DSN` is only known at runtime: the widget is then disabled, and an error (without the DSN) is logged when the client is built.
+An empty or unset `FEEDBACK_DSN` disables the widget, without any container error. A malformed DSN written literally in the configuration stops the container build. A malformed `FEEDBACK_DSN` is only known at runtime: the widget is then disabled, and an error (without the DSN) is logged when the client is built. A token that Feedback refuses (401 or 403: a wrong DSN, or a token rotated or revoked) logs a warning without the DSN, once per client (under PHP-FPM, once per request that reaches Feedback; with a long-running runtime, once per worker); users see "Feedback is not responding".
+
+Calls to Feedback time out after 5 seconds without data, last at most 15 seconds (30 for an attachment) and follow no redirect.
+
+**Never set a real DSN in a debug environment** (`APP_DEBUG=1`): the Symfony profiler records the environment variables and the options of every HTTP client request, bearer token included, and the bundle cannot hide them. The DSN belongs to the production environment only; previews and local copies keep it empty.
 
 ## Requester (identity resolver)
 
@@ -127,6 +134,8 @@ return static function (RoutingConfigurator $routes): void {
 The resource is the bundle's PHP route file in both cases.
 
 They live under `/_feedback` and need `symfony/security-bundle` with a firewall covering that path, and `framework.csrf_protection`. Every endpoint answers 404 when the widget is disabled, 401 to an anonymous user and 403 without a valid `X-CSRF-Token` header (token id `enabel_feedback`).
+
+The 401 is what a host gives when its firewall has no redirecting entry point. Most hosts redirect an expired session to their login page before the bundle's controller runs: the widget does not follow that redirect, and treats it, like a 401, a 403 or a success whose body is not the expected JSON (a login page), as an expired session ("Your session has expired. Reload the page"), with no retry and without losing what the user typed.
 
 ## Sentry
 
