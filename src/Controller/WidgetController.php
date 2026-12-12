@@ -20,11 +20,10 @@ use Enabel\Feedback\Client\ValidationFailed;
 use Enabel\Feedback\Context\ContextCollector;
 use Enabel\Feedback\Identity\RequesterIdentity;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
+use Enabel\Feedback\Identity\RequesterUser;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
-use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
@@ -41,7 +40,7 @@ final readonly class WidgetController
         private FeedbackClient $client,
         private RequesterResolverInterface $requesterResolver,
         private ContextCollector $contextCollector,
-        private ?TokenStorageInterface $tokenStorage = null,
+        private RequesterUser $requesterUser,
         private ?CsrfTokenManagerInterface $csrfTokenManager = null,
     ) {
     }
@@ -106,12 +105,13 @@ final readonly class WidgetController
     private function relay(Request $request, callable $action): JsonResponse
     {
         // Without SecurityBundle or CSRF protection in the host, the widget is off rather than broken.
-        if (!$this->client->isEnabled() || null === $this->tokenStorage || null === $this->csrfTokenManager) {
+        if (!$this->client->isEnabled() || !$this->requesterUser->isAvailable() || null === $this->csrfTokenManager) {
             return $this->error('not_found', 404);
         }
 
-        $user = $this->tokenStorage->getToken()?->getUser();
-        if (!$user instanceof UserInterface) {
+        // Under switch_user, the original user: the person at the keyboard.
+        $user = $this->requesterUser->get();
+        if (null === $user) {
             return $this->error('unauthenticated', 401);
         }
 

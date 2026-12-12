@@ -21,6 +21,8 @@ use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 final class WidgetComponentTest extends WebTestCase
@@ -138,6 +140,23 @@ final class WidgetComponentTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $client->request('GET', '/_feedback/tickets', server: ['HTTP_X-CSRF-Token' => 'forged']);
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testRendersForTheOriginalUserUnderImpersonation(): void
+    {
+        $client = static::createClient();
+        $admin = new InMemoryUser('admin@enabel.be', 'x', ['ROLE_ADMIN', 'ROLE_ALLOWED_TO_SWITCH']);
+        $jane = new InMemoryUser('jane@enabel.be', 'x', ['ROLE_USER']);
+        $session = $client->getSession();
+        self::assertNotNull($session);
+        $session->set('_security_main', serialize(new SwitchUserToken($jane, 'main', $jane->getRoles(), new UsernamePasswordToken($admin, 'main', $admin->getRoles()))));
+        $session->save();
+
+        $widget = $this->widget($client->request('GET', '/page'));
+
+        // The token rendered while impersonating is accepted by the endpoints (whose requester is pinned in WidgetControllerTest).
+        $client->request('GET', '/_feedback/tickets', server: ['HTTP_X-CSRF-Token' => (string) $widget->attr(self::PREFIX.'csrf-token-value')]);
+        self::assertResponseIsSuccessful();
     }
 
     public function testErrorModeCarriesSentryEventId(): void

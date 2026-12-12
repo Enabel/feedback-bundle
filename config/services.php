@@ -17,6 +17,7 @@ use Enabel\Feedback\Context\LastSentryEventId;
 use Enabel\Feedback\Controller\WidgetController;
 use Enabel\Feedback\Identity\DefaultRequesterResolver;
 use Enabel\Feedback\Identity\RequesterResolverInterface;
+use Enabel\Feedback\Identity\RequesterUser;
 use Enabel\Feedback\Twig\Component\StandaloneAssets;
 use Enabel\Feedback\Twig\Component\Widget;
 use Enabel\Feedback\Twig\WidgetVisibility;
@@ -33,11 +34,18 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(LastSentryEventId::class);
 
+    // Who the requester is, for every path (under switch_user, the original user).
+    $services->set(RequesterUser::class)
+        ->args([
+            '$tokenStorage' => service('security.token_storage')->nullOnInvalid(),
+        ]);
+
     $services->set(ContextCollector::class)
         ->args([
             '$lastSentryEventId' => service(LastSentryEventId::class),
             '$environment' => param('kernel.environment'),
             '$release' => env('default::SENTRY_RELEASE'),
+            '$requesterUser' => service(RequesterUser::class),
         ]);
 
     // A host without SecurityBundle or CSRF protection gets a disabled widget, not a container error.
@@ -46,7 +54,7 @@ return static function (ContainerConfigurator $container): void {
             '$client' => service(FeedbackClient::class),
             '$requesterResolver' => service(RequesterResolverInterface::class),
             '$contextCollector' => service(ContextCollector::class),
-            '$tokenStorage' => service('security.token_storage')->nullOnInvalid(),
+            '$requesterUser' => service(RequesterUser::class),
             '$csrfTokenManager' => service('security.csrf.token_manager')->nullOnInvalid(),
         ])
         ->public()
@@ -56,7 +64,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             '$client' => service(FeedbackClient::class),
             '$urlGenerator' => service('router'),
-            '$tokenStorage' => service('security.token_storage')->nullOnInvalid(),
+            '$requesterUser' => service(RequesterUser::class),
             '$csrfTokenManager' => service('security.csrf.token_manager')->nullOnInvalid(),
         ]);
 

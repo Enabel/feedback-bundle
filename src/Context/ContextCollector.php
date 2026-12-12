@@ -11,11 +11,12 @@ declare(strict_types=1);
 
 namespace Enabel\Feedback\Context;
 
+use Enabel\Feedback\Identity\RequesterUser;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Builds the "context" of a declaration: what the browser reports (url, route, viewport) and what
- * the server knows (user agent, environment, release, last Sentry event).
+ * the server knows (user agent, environment, release, last Sentry event, the user being impersonated).
  */
 final readonly class ContextCollector
 {
@@ -23,13 +24,14 @@ final readonly class ContextCollector
         private LastSentryEventId $lastSentryEventId,
         private string $environment,
         private ?string $release = null,
+        private RequesterUser $requesterUser = new RequesterUser(),
     ) {
     }
 
     /**
      * @param array<string, mixed> $fromBrowser
      *
-     * @return array{url: ?string, route: ?string, environment: string, release: ?string, userAgent: ?string, viewport: ?string, sentryEventId: ?string}
+     * @return array{url: ?string, route: ?string, environment: string, release: ?string, userAgent: ?string, viewport: ?string, sentryEventId: ?string, impersonating: ?string}
      */
     public function collect(Request $request, array $fromBrowser): array
     {
@@ -41,6 +43,8 @@ final readonly class ContextCollector
             'userAgent' => $this->text($request->headers->get('User-Agent')),
             'viewport' => $this->text($fromBrowser['viewport'] ?? null),
             'sentryEventId' => $this->sentryEventId($fromBrowser['sentryEventId'] ?? null) ?? $this->lastSentryEventId->get(),
+            // Under switch_user the requester is the original user; this names the one they act as.
+            'impersonating' => $this->requesterUser->impersonated(),
         ];
     }
 

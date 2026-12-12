@@ -45,6 +45,7 @@ final class ContextCollectorTest extends TestCase
             'userAgent' => 'Firefox/200',
             'viewport' => '1366x768',
             'sentryEventId' => null,
+            'impersonating' => null,
         ], $context);
     }
 

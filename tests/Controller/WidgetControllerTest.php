@@ -20,6 +20,8 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
+use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 final class WidgetControllerTest extends WebTestCase
@@ -133,6 +135,45 @@ final class WidgetControllerTest extends WebTestCase
         self::assertSame(['ROLE_USER'], $this->sent(0, 'requester', 'roles'));
         self::assertFalse($this->sent(0, 'requester', 'external'));
         self::assertStringNotContainsString('evil@x.org', $this->upstream[0]['body']);
+    }
+
+    public function testUnderImpersonationTheRequesterIsTheOriginalUser(): void
+    {
+        $client = $this->browser(
+            new MockResponse(json_encode(self::TICKET, \JSON_THROW_ON_ERROR), ['http_code' => 201]),
+            new MockResponse(json_encode([self::TICKET], \JSON_THROW_ON_ERROR)),
+            new MockResponse('{}', ['http_code' => 201]),
+        );
+        $this->logIn($client, impersonating: true);
+
+        $this->json($client, 'POST', '/_feedback/tickets', ['type' => 'bug', 'title' => 'Broken', 'answers' => []]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('admin@enabel.be', $this->sent(0, 'requester', 'email'));
+        self::assertSame(['ROLE_ADMIN', 'ROLE_ALLOWED_TO_SWITCH'], $this->sent(0, 'requester', 'roles'));
+        self::assertSame('jane@enabel.be', $this->sent(0, 'context', 'impersonating'));
+
+        $this->json($client, 'GET', '/_feedback/tickets');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('x-feedback-requester: admin@enabel.be', strtolower($this->upstream[1]['headers']));
+
+        $this->json($client, 'POST', '/_feedback/tickets/IMPALA-1/comments', ['body' => 'Reproduced']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertStringContainsString('x-feedback-requester: admin@enabel.be', strtolower($this->upstream[2]['headers']));
+
+        foreach ($this->upstream as $request) {
+            self::assertStringNotContainsString('x-feedback-requester: jane@enabel.be', strtolower($request['headers']));
+        }
+    }
+
+    public function testWithoutImpersonationTheContextSaysSo(): void
+    {
+        $client = $this->browser(new MockResponse(json_encode(self::TICKET, \JSON_THROW_ON_ERROR), ['http_code' => 201]));
+        $this->logIn($client);
+
+        $this->json($client, 'POST', '/_feedback/tickets', ['type' => 'bug', 'title' => 'Broken', 'answers' => [], 'impersonating' => 'evil@x.org']);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertNull($this->sent(0, 'context', 'impersonating'));
     }
 
     public function testListAndShowAddTheRequesterHeader(): void
@@ -277,7 +318,10 @@ final class WidgetControllerTest extends WebTestCase
         return static::createClient();
     }
 
-    private function logIn(KernelBrowser $client): void
+    /**
+     * Logs jane@enabel.be in, or, when impersonating, admin@enabel.be switched to jane@enabel.be (switch_user).
+     */
+    private function logIn(KernelBrowser $client, bool $impersonating = false): void
     {
         $client->loginUser(new InMemoryUser('jane@enabel.be', 'x', ['ROLE_USER']), 'main');
 
@@ -291,6 +335,12 @@ final class WidgetControllerTest extends WebTestCase
         $session->setId($cookie->getValue());
         $session->start();
         $session->set('_csrf/enabel_feedback', self::CSRF);
+        if ($impersonating) {
+            $admin = new InMemoryUser('admin@enabel.be', 'x', ['ROLE_ADMIN', 'ROLE_ALLOWED_TO_SWITCH']);
+            $jane = new InMemoryUser('jane@enabel.be', 'x', ['ROLE_USER']);
+            $original = new UsernamePasswordToken($admin, 'main', $admin->getRoles());
+            $session->set('_security_main', serialize(new SwitchUserToken($jane, 'main', $jane->getRoles(), $original)));
+        }
         $session->save();
     }
 

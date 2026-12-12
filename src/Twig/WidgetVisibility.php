@@ -12,15 +12,14 @@ declare(strict_types=1);
 namespace Enabel\Feedback\Twig;
 
 use Enabel\Feedback\Client\FeedbackClient;
+use Enabel\Feedback\Identity\RequesterUser;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
-use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 /**
  * Whether the widget is shown on the current request: the bundle is enabled, the host has the security services
- * and imported the routes, and someone is logged in. Shared by the widget and its standalone assets, so that
+ * and imported the routes, and someone is logged in (under switch_user, the original user). Shared by the widget and its standalone assets, so that
  * neither renders without the other.
  */
 final readonly class WidgetVisibility
@@ -31,7 +30,7 @@ final readonly class WidgetVisibility
     public function __construct(
         private FeedbackClient $client,
         private UrlGeneratorInterface $urlGenerator,
-        private ?TokenStorageInterface $tokenStorage = null,
+        private RequesterUser $requesterUser,
         private ?CsrfTokenManagerInterface $csrfTokenManager = null,
     ) {
     }
@@ -40,7 +39,7 @@ final readonly class WidgetVisibility
     {
         return $this->client->isEnabled()
             && null !== $this->csrfTokenManager
-            && $this->tokenStorage?->getToken()?->getUser() instanceof UserInterface
+            && null !== $this->requesterUser->get()
             && false !== $this->urls();
     }
 

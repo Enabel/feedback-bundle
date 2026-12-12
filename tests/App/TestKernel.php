@@ -118,7 +118,11 @@ final class TestKernel extends Kernel
 
         if ($this->security) {
             $container->loadFromExtension('security', [
-                'providers' => ['users' => ['memory' => ['users' => ['jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']]]]]],
+                'providers' => ['users' => ['memory' => ['users' => [
+                    'jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']],
+                    // Impersonates jane@enabel.be in the switch_user tests.
+                    'admin@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_ADMIN', 'ROLE_ALLOWED_TO_SWITCH']],
+                ]]]],
                 'firewalls' => ['main' => ['lazy' => true, 'provider' => 'users']],
             ]);
         }

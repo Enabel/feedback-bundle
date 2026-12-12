@@ -103,6 +103,10 @@ services:
     Enabel\Feedback\Identity\RequesterResolverInterface: '@App\Feedback\RequesterResolver'
 ```
 
+The resolver's e-mail is the requester's address at Feedback, which requires an e-mail: a host whose user identifier is not an e-mail (and whose user has no `getEmail()`) must provide its own resolver, or Feedback refuses its declarations and its lists.
+
+**Impersonation (`switch_user`).** While an administrator impersonates someone, the requester is the administrator, the person actually at the keyboard: the widget is shown for them, "My requests" lists their requests, and declarations, replies and attachments are sent in their name, so that Feedback never mails a person who wrote nothing. The declaration's context gains `impersonating`, the identifier of the impersonated user, to tell what the administrator was looking at (a Feedback server that does not know the key ignores it). This is resolved in one place, `Enabel\Feedback\Identity\RequesterUser`, before the resolver is called: a custom resolver receives the original user too.
+
 ## Routes
 
 Import the routes in the host application, in YAML (`config/routes/enabel_feedback.yaml`):
