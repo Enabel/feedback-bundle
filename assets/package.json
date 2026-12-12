@@ -1,0 +1,25 @@
+{
+    "name": "@enabel/feedback-bundle",
+    "description": "Feedback widget of Enabel applications",
+    "version": "0.1.0",
+    "license": "MIT",
+    "symfony": {
+        "controllers": {
+            "widget": {
+                "main": "dist/widget_controller.js",
+                "name": "enabel/feedback/widget",
+                "fetch": "lazy",
+                "enabled": true,
+                "autoimport": {
+                    "@enabel/feedback-bundle/dist/feedback-widget.css": true
+                }
+            }
+        },
+        "importmap": {
+            "@hotwired/stimulus": "^3.0.0"
+        }
+    },
+    "peerDependencies": {
+        "@hotwired/stimulus": "^3.0.0"
+    }
+}

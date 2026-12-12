@@ -1,0 +1,70 @@
+<?php
+
+/*
+ * This file is part of the Enabel Feedback package.
+ * Copyright (c) Enabel <https://enabel.be/>
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+declare(strict_types=1);
+
+namespace Enabel\Feedback\Tests\Twig;
+
+use Enabel\Feedback\Tests\App\TestKernel;
+use Enabel\Feedback\Twig\Component\Widget;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\AssetMapper\AssetMapperInterface;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\Yaml\Yaml;
+
+final class WidgetAssetsTest extends TestCase
+{
+    private const string ROOT = __DIR__.'/../..';
+
+    public function testStimulusControllerAndStylesheetAreMappedAndDeclared(): void
+    {
+        $kernel = new TestKernel(['dsn' => '']);
+        $kernel->boot();
+        $container = $kernel->getContainer()->get('test.service_container');
+        self::assertInstanceOf(ContainerInterface::class, $container);
+        $assetMapper = $container->get('asset_mapper');
+        self::assertInstanceOf(AssetMapperInterface::class, $assetMapper);
+
+        $package = json_decode((string) file_get_contents(self::ROOT.'/assets/package.json'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($package);
+        self::assertSame('@enabel/feedback-bundle', $package['name'] ?? null);
+        self::assertIsArray($package['symfony'] ?? null);
+        self::assertIsArray($package['symfony']['controllers'] ?? null);
+        $widget = $package['symfony']['controllers']['widget'] ?? null;
+        self::assertIsArray($widget);
+        self::assertSame('enabel/feedback/widget', $widget['name'] ?? null, 'Stimulus identifier enabel--feedback--widget');
+        self::assertSame('lazy', $widget['fetch'] ?? null);
+        self::assertSame('dist/widget_controller.js', $widget['main'] ?? null);
+
+        $main = $assetMapper->getAssetFromSourcePath((string) realpath(self::ROOT.'/assets/dist/widget_controller.js'));
+        self::assertNotNull($main);
+        self::assertSame('@enabel/feedback-bundle/widget_controller.js', $main->logicalPath);
+
+        self::assertSame(['@enabel/feedback-bundle/dist/feedback-widget.css' => true], $widget['autoimport'] ?? null);
+        self::assertNotNull($assetMapper->getAssetFromSourcePath((string) realpath(self::ROOT.'/assets/dist/feedback-widget.css')));
+    }
+
+    public function testCataloguesHaveEveryLabelInBothLocalesSorted(): void
+    {
+        $labels = (new \ReflectionClassConstant(Widget::class, 'LABELS'))->getValue();
+        self::assertIsArray($labels);
+
+        foreach (['en', 'fr'] as $locale) {
+            $catalogue = Yaml::parseFile(self::ROOT.'/translations/EnabelFeedback.'.$locale.'.yaml');
+            self::assertIsArray($catalogue);
+            $keys = array_keys($catalogue);
+
+            $sorted = $keys;
+            sort($sorted, \SORT_STRING);
+            self::assertSame($sorted, $keys, $locale.': keys sorted alphabetically');
+            self::assertSame($labels, $keys, $locale.': exactly the labels of the widget');
+            self::assertNotContains('', $catalogue, $locale);
+        }
+    }
+}

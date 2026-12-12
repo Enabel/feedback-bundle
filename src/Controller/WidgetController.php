@@ -41,8 +41,8 @@ final readonly class WidgetController
         private FeedbackClient $client,
         private RequesterResolverInterface $requesterResolver,
         private ContextCollector $contextCollector,
-        private TokenStorageInterface $tokenStorage,
-        private CsrfTokenManagerInterface $csrfTokenManager,
+        private ?TokenStorageInterface $tokenStorage = null,
+        private ?CsrfTokenManagerInterface $csrfTokenManager = null,
     ) {
     }
 
@@ -105,7 +105,8 @@ final readonly class WidgetController
      */
     private function relay(Request $request, callable $action): JsonResponse
     {
-        if (!$this->client->isEnabled()) {
+        // Without SecurityBundle or CSRF protection in the host, the widget is off rather than broken.
+        if (!$this->client->isEnabled() || null === $this->tokenStorage || null === $this->csrfTokenManager) {
             return $this->error('not_found', 404);
         }
 

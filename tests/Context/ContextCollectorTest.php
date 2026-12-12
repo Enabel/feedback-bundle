@@ -76,4 +76,14 @@ final class ContextCollectorTest extends TestCase
         self::assertSame((string) $eventId, $lastEventId->get());
         self::assertSame((string) $eventId, (new ContextCollector($lastEventId, 'dev'))->collect(Request::create('/'), [])['sentryEventId']);
     }
+
+    public function testSentryEventIdSentByTheErrorPageWins(): void
+    {
+        // The declaration is a later request than the failing one: the id comes from the error page.
+        $eventId = 'fc6d8c0c43fc4630ad850ee518f1b9d0';
+        $collector = new ContextCollector(new LastSentryEventId(), 'prod');
+
+        self::assertSame($eventId, $collector->collect(Request::create('/'), ['sentryEventId' => $eventId])['sentryEventId']);
+        self::assertNull($collector->collect(Request::create('/'), ['sentryEventId' => '<script>'])['sentryEventId']);
+    }
 }

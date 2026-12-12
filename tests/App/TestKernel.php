@@ -17,6 +17,7 @@ use Enabel\Feedback\Identity\RequesterResolverInterface;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
+use Symfony\Bundle\TwigBundle\TwigBundle;
 use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -25,10 +26,12 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\UX\TwigComponent\TwigComponentBundle;
 
 /**
- * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any.
- * Public aliases give the tests access to the bundle's services.
+ * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any,
+ * and with or without the security services (SecurityBundle, CSRF protection). Public aliases give the
+ * tests access to the bundle's services; /page/{_locale} and /error-page render the widget.
  */
 final class TestKernel extends Kernel
 {
@@ -45,7 +48,7 @@ final class TestKernel extends Kernel
     /**
      * @param array<string, mixed>|null $feedback configuration of enabel_feedback, null for none
      */
-    public function __construct(private readonly ?array $feedback = null)
+    public function __construct(private readonly ?array $feedback = null, private readonly bool $security = true)
     {
         parent::__construct('test', true);
 
@@ -55,18 +58,22 @@ final class TestKernel extends Kernel
     public function registerBundles(): iterable
     {
         yield new FrameworkBundle();
-        yield new SecurityBundle();
+        yield new TwigBundle();
+        yield new TwigComponentBundle();
+        if ($this->security) {
+            yield new SecurityBundle();
+        }
         yield new EnabelFeedbackBundle();
     }
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize($this->feedback)).'/cache';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security])).'/cache';
     }
 
     public function getLogDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize($this->feedback)).'/log';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security])).'/log';
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -77,14 +84,21 @@ final class TestKernel extends Kernel
             'http_method_override' => false,
             'handle_all_throwables' => true,
             'php_errors' => ['log' => true],
-            'csrf_protection' => true,
+            'csrf_protection' => $this->security,
             'session' => ['handler_id' => null, 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
+            'default_locale' => 'en',
+            'translator' => ['fallbacks' => ['en']],
         ]);
 
-        $container->loadFromExtension('security', [
-            'providers' => ['users' => ['memory' => ['users' => ['jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']]]]]],
-            'firewalls' => ['main' => ['lazy' => true, 'provider' => 'users']],
-        ]);
+        $container->loadFromExtension('twig', ['default_path' => __DIR__.'/templates']);
+        $container->loadFromExtension('twig_component', ['anonymous_template_directory' => 'components/', 'defaults' => []]);
+
+        if ($this->security) {
+            $container->loadFromExtension('security', [
+                'providers' => ['users' => ['memory' => ['users' => ['jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']]]]]],
+                'firewalls' => ['main' => ['lazy' => true, 'provider' => 'users']],
+            ]);
+        }
 
         if (null !== self::$httpClient) {
             $container->addCompilerPass(new class implements CompilerPassInterface {
@@ -106,5 +120,11 @@ final class TestKernel extends Kernel
     protected function configureRoutes(RoutingConfigurator $routes): void
     {
         $routes->import(__DIR__.'/../../config/routes.php');
+
+        $routes->add('page', '/page/{_locale}')
+            ->template('page.html.twig')
+            ->defaults(['_locale' => 'en'])
+            ->requirements(['_locale' => 'en|fr']);
+        $routes->add('error_page', '/error-page')->template('error_page.html.twig');
     }
 }

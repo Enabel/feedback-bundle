@@ -40,8 +40,17 @@ final readonly class ContextCollector
             'release' => '' === $this->release ? null : $this->release,
             'userAgent' => $this->text($request->headers->get('User-Agent')),
             'viewport' => $this->text($fromBrowser['viewport'] ?? null),
-            'sentryEventId' => $this->lastSentryEventId->get(),
+            'sentryEventId' => $this->sentryEventId($fromBrowser['sentryEventId'] ?? null) ?? $this->lastSentryEventId->get(),
         ];
+    }
+
+    /**
+     * The error page renders the id of its event; the declaration comes in a later request, where the
+     * SDK no longer knows it. Only a Sentry event id (32 hexadecimal characters) is kept.
+     */
+    private function sentryEventId(mixed $value): ?string
+    {
+        return \is_string($value) && 1 === preg_match('/^[0-9a-f]{32}$/', $value) ? $value : null;
     }
 
     private function text(mixed $value): ?string
