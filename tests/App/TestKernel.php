@@ -22,6 +22,7 @@ use Symfony\Component\Config\Loader\LoaderInterface;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
@@ -46,15 +47,25 @@ final class TestKernel extends Kernel
         return self::$httpClient ?? throw new \LogicException('No HTTP client set for the test kernel.');
     }
 
+    /** Replaces the "logger" service when set, to read what the bundle logged. */
+    public static ?BufferingLogger $logger = null;
+
+    public static function logger(): BufferingLogger
+    {
+        return self::$logger ?? throw new \LogicException('No logger set for the test kernel.');
+    }
+
     /**
      * @param array<string, mixed>|null $feedback    configuration of enabel_feedback, null for none
      * @param array<string, mixed>      $assetMapper framework.asset_mapper options replacing the defaults (fixture import map, excluded patterns)
+     * @param bool                      $assets      whether the Asset component (assets.packages) is enabled
      */
     public function __construct(
         private readonly ?array $feedback = null,
         private readonly bool $security = true,
         private readonly bool $csrf = true,
         private readonly array $assetMapper = [],
+        private readonly bool $assets = true,
     ) {
         parent::__construct('test', true);
 
@@ -74,12 +85,12 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper])).'/cache';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, null !== self::$logger])).'/cache';
     }
 
     public function getLogDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper])).'/log';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf, $this->assetMapper, $this->assets, null !== self::$logger])).'/log';
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -94,6 +105,7 @@ final class TestKernel extends Kernel
             'session' => ['handler_id' => null, 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
             'default_locale' => 'en',
             'translator' => ['fallbacks' => ['en']],
+            'assets' => ['enabled' => $this->assets],
             // The host's own assets: an import map whose "@hotwired/stimulus" entry points to a stand-in file.
             'asset_mapper' => $this->assetMapper + [
                 'paths' => [__DIR__.'/assets' => ''],
@@ -109,6 +121,15 @@ final class TestKernel extends Kernel
                 'providers' => ['users' => ['memory' => ['users' => ['jane@enabel.be' => ['password' => 'x', 'roles' => ['ROLE_USER']]]]]],
                 'firewalls' => ['main' => ['lazy' => true, 'provider' => 'users']],
             ]);
+        }
+
+        if (null !== self::$logger) {
+            $container->addCompilerPass(new class implements CompilerPassInterface {
+                public function process(ContainerBuilder $container): void
+                {
+                    $container->setDefinition('logger', (new Definition(BufferingLogger::class))->setFactory([TestKernel::class, 'logger']));
+                }
+            });
         }
 
         if (null !== self::$httpClient) {

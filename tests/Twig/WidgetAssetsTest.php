@@ -68,6 +68,25 @@ final class WidgetAssetsTest extends TestCase
         self::assertMatchesRegularExpression("#^import \\{ defineWidgetController \\} from '\\./widget\\.js';$#m", $controller);
     }
 
+    /**
+     * A second controller connected to the same element (two Stimulus applications) must ignore every action:
+     * widget.js wraps the methods it lists in ACTIONS, which must be exactly those the template binds.
+     */
+    public function testEveryTemplateActionIsGuardedInTheController(): void
+    {
+        preg_match_all('/\{\{ c \}\}#(\w+)/', (string) file_get_contents(self::ROOT.'/templates/components/Widget.html.twig'), $bound);
+        $bound = array_values(array_unique($bound[1]));
+        sort($bound);
+
+        preg_match('/^const ACTIONS = \[(.*?)\];/ms', (string) file_get_contents(self::ROOT.'/assets/dist/widget.js'), $list);
+        preg_match_all("/'(\w+)'/", $list[1] ?? '', $guarded);
+        $guarded = $guarded[1];
+        sort($guarded);
+
+        self::assertNotSame([], $bound);
+        self::assertSame($bound, $guarded);
+    }
+
     public function testCataloguesHaveEveryLabelInBothLocalesSorted(): void
     {
         $labels = (new \ReflectionClassConstant(Widget::class, 'LABELS'))->getValue();

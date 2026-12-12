@@ -15,6 +15,7 @@ use Enabel\Feedback\Tests\App\TestKernel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
@@ -32,18 +33,22 @@ final class StandaloneAssetsTest extends WebTestCase
     /** @var array<string, mixed> */
     private static array $assetMapper = [];
 
+    private static bool $assets = true;
+
     /**
      * @param array<string, mixed> $options
      */
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new TestKernel(self::$config, assetMapper: self::$assetMapper);
+        return new TestKernel(self::$config, assetMapper: self::$assetMapper, assets: self::$assets);
     }
 
     protected function tearDown(): void
     {
         self::$config = ['dsn' => self::DSN];
         self::$assetMapper = [];
+        self::$assets = true;
+        TestKernel::$logger = null;
         parent::tearDown();
     }
 
@@ -123,6 +128,42 @@ final class StandaloneAssetsTest extends WebTestCase
         yield 'standalone module not mapped' => [['excluded_patterns' => ['*/standalone.js']]];
     }
 
+    public function testRendersNothingWithoutAssetMapper(): void
+    {
+        self::$assetMapper = ['enabled' => false];
+
+        $this->assertPageWithoutAssets($this->loggedIn());
+    }
+
+    public function testRendersNothingWithoutTheAssetComponent(): void
+    {
+        self::$assets = false;
+
+        $this->assertPageWithoutAssets($this->loggedIn());
+    }
+
+    public function testLogsOneWarningWhenResolvingTheAssetsThrows(): void
+    {
+        TestKernel::$logger = new BufferingLogger();
+        self::$assetMapper = ['importmap_path' => __DIR__.'/../App/importmap_invalid.php'];
+
+        $this->assertPageWithoutAssets($this->loggedIn());
+
+        $warnings = self::warnings();
+        self::assertCount(1, $warnings);
+        self::assertStringStartsWith('The feedback widget is not loaded on this page, its assets could not be resolved: InvalidArgumentException: The following keys are not valid for the importmap entry "@hotwired/stimulus"', $warnings[0]);
+    }
+
+    public function testLogsNothingWhenAFileIsSimplyMissing(): void
+    {
+        TestKernel::$logger = new BufferingLogger();
+        self::$assetMapper = ['importmap_path' => __DIR__.'/../App/importmap_missing_file.php'];
+
+        $this->assertPageWithoutAssets($this->loggedIn());
+
+        self::assertSame([], self::warnings());
+    }
+
     private function assertPageWithoutAssets(KernelBrowser $client): void
     {
         $crawler = $client->request('GET', '/standalone-error-page');
@@ -132,6 +173,21 @@ final class StandaloneAssetsTest extends WebTestCase
         self::assertCount(0, $crawler->filter('link'));
         self::assertCount(0, $crawler->filter('script'));
         self::assertStringNotContainsString('feedback-bundle', (string) $client->getResponse()->getContent());
+    }
+
+    /**
+     * @return list<string> the messages logged at warning level since the last call
+     */
+    private static function warnings(): array
+    {
+        $warnings = [];
+        foreach (TestKernel::logger()->cleanLogs() as $log) {
+            if (\is_array($log) && 'warning' === ($log[0] ?? null) && \is_string($log[1] ?? null)) {
+                $warnings[] = $log[1];
+            }
+        }
+
+        return $warnings;
     }
 
     private function loggedIn(): KernelBrowser

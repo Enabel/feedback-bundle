@@ -35,7 +35,7 @@ composer require enabel/feedback-bundle
     }
     ```
 
-    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`, so the logical paths have no `dist/` (`bin/console debug:asset-map | grep feedback`); the stylesheet comes with the controller, nothing to import in `app.js`. A `controllers.json` written by an earlier version of the bundle has `@enabel/feedback-bundle/dist/feedback-widget.css`: it works too (StimulusBundle falls back to the file in the package directory), no need to change it.
+    The bundle maps its `assets/dist` directory in AssetMapper under `@enabel/feedback-bundle`, so the logical paths have no `dist/` (`bin/console debug:asset-map | grep feedback`); the stylesheet comes with the controller, nothing to import in `app.js`. The controller module imports `widget.js` (its body, shared with the error page), so a normal page loads one more small module than the controller itself. A `controllers.json` written by an earlier version of the bundle has `@enabel/feedback-bundle/dist/feedback-widget.css`: it works too (StimulusBundle falls back to the file in the package directory), no need to change it.
 5. Place the component in the base layout:
 
     ```twig
@@ -47,7 +47,7 @@ composer require enabel/feedback-bundle
 
 ## Error page
 
-The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-contained page that loads no import map and no Stimulus on purpose (it must keep working when the asset pipeline is broken; `importmap()` throws at render time when an entrypoint or a mapped file is missing). The widget therefore comes with its own assets, through a second component, one line in each block of the error page. This needs `enabel/ux` from the release that contains the ErrorPage `head` and `body_end` blocks.
+The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-contained page that loads no import map and no Stimulus on purpose (it must keep working when the asset pipeline is broken; `importmap()` throws at render time when an entrypoint or a mapped file is missing). The widget therefore comes with its own assets, through a second component, one line in each block of the error page. This needs `enabel/ux` from the release that contains the ErrorPage `head` and `body_end` blocks: `TODO(release): minimum enabel/ux version with ErrorPage blocks`.
 
 ```twig
 {# templates/bundles/TwigBundle/Exception/error.html.twig #}
@@ -56,15 +56,17 @@ The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-
     title="{{ 'app.error.title'|trans }}"
     message="{{ 'app.error.message'|trans }}"
 >
-    <twig:block name="head"><twig:Enabel:Feedback:StandaloneAssets /></twig:block>
-    <twig:block name="body_end"><twig:Enabel:Feedback:Widget :error="true" /></twig:block>
+    <twig:block name="head">{% if status_code >= 500 %}<twig:Enabel:Feedback:StandaloneAssets />{% endif %}</twig:block>
+    <twig:block name="body_end">{% if status_code >= 500 %}<twig:Enabel:Feedback:Widget :error="true" />{% endif %}</twig:block>
 </twig:Enabel:Ux:ErrorPage>
 ```
 
-- `<twig:Enabel:Feedback:StandaloneAssets />` renders the widget's stylesheet and one module script, `standalone.js`. That script imports the application's own Stimulus (the file behind `@hotwired/stimulus` in `importmap.php`, no second copy) and the widget by URL, then starts the widget. Every URL is resolved by AssetMapper on the server and digested; there is no import map and no inline script, so a Content Security Policy needs nothing more than `'self'` in `script-src` and `style-src` (and `connect-src`, as on every page), no `'unsafe-inline'`, no nonce.
+The template serves every status, and error mode (alert button, "bug" preselected) only fits a server error: below 500 (a 403, or a 404 raised after the firewall) render nothing. The normal mode is not an option on this page: it shows the button before its controller connects, and without the controller loaded by the application's import map that button would be dead until then, or for good if the scripts fail.
+
+- `<twig:Enabel:Feedback:StandaloneAssets />` renders the widget's stylesheet and one module script, `standalone.js`. That script imports the application's own Stimulus (the file behind `@hotwired/stimulus` in `importmap.php`, no second copy) and the widget by URL, then starts the widget. Every URL is resolved by AssetMapper on the server and digested; there is no import map and no inline script, so a Content Security Policy needs no `'unsafe-inline'` and no nonce: `'self'` in `script-src` and `style-src` (and `connect-src`, as on every page) is enough when the assets are served from the application's origin. An application that serves its assets from another origin (`framework.assets.base_urls`, a CDN) must allow that origin in `script-src` and `style-src`, as it already does for its other pages.
 - `:error="true"`: the button draws attention, "bug" is preselected and the Sentry event of the error is attached to the declaration.
 - **Fail-soft.** The error page never fails because of the widget. `StandaloneAssets` renders nothing when the widget is off (empty DSN, anonymous visitor, no security services or routes), when AssetMapper or the Asset component is absent, when `importmap.php` has no `@hotwired/stimulus` or cannot be read, or when any of the files is missing; it never throws. In error mode the widget is rendered hidden and only shows once its controller connects, so a script that is missing, blocked or failing leaves a complete error page without a dead button.
-- On a page that has an import map, `standalone.js` does nothing (StimulusBundle starts the widget there): adding `StandaloneAssets` to a normal page never starts Stimulus twice nor registers the controller twice.
+- On a page that has an import map, `standalone.js` does nothing (StimulusBundle starts the widget there). On a page without one where Stimulus already runs (an error page rendered by Turbo, whose previous application keeps observing the document; an application built with Encore), `standalone.js` starts a second Stimulus application that registers only the widget: the controller then connects twice to the same element, and only the first one connected acts. The other ignores every action and takes over only if the first one disconnects, so a click is handled once and a declaration is sent once.
 - An error raised before the firewall (a 404 on an unknown URL, for instance) has no logged-in user: no widget there.
 
 ## Widget

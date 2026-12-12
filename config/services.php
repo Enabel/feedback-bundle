@@ -81,6 +81,7 @@ return static function (ContainerConfigurator $container): void {
             '$assetMapper' => service('asset_mapper')->nullOnInvalid(),
             '$importMapConfigReader' => service('asset_mapper.importmap.config_reader')->nullOnInvalid(),
             '$packages' => service('assets.packages')->nullOnInvalid(),
+            '$logger' => service('logger')->nullOnInvalid(),
         ])
         ->tag('twig.component', [
             'key' => 'Enabel:Feedback:StandaloneAssets',

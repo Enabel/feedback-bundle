@@ -13,6 +13,7 @@ namespace Enabel\Feedback\Twig\Component;
 
 use Enabel\Feedback\EnabelFeedbackBundle;
 use Enabel\Feedback\Twig\WidgetVisibility;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Asset\Packages;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\AssetMapper\ImportMap\ImportMapConfigReader;
@@ -41,6 +42,7 @@ final class StandaloneAssets
         private readonly ?AssetMapperInterface $assetMapper = null,
         private readonly ?ImportMapConfigReader $importMapConfigReader = null,
         private readonly ?Packages $packages = null,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -59,7 +61,9 @@ final class StandaloneAssets
 
         try {
             return $this->urls = $this->resolve() ?? false;
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            $this->logger?->warning(\sprintf('The feedback widget is not loaded on this page, its assets could not be resolved: %s: %s', $e::class, $e->getMessage()));
+
             return $this->urls = false;
         }
     }

@@ -31,8 +31,18 @@ const ACCEPTED_TYPES = [
 const ACCEPTED_EXTENSIONS = /\.(png|jpe?g|gif|webp|pdf|docx|xlsx|pptx)$/i;
 const REFERENCE = /^[A-Za-z0-9_-]{1,64}$/;
 
+// Controllers connected to each widget element, in connection order; the first one is active (see connect()).
+// Module-level: widget.js is the same module, at the same URL, on both loading paths.
+const CLAIMS = new WeakMap();
+
+// The methods the template binds with data-action: an inactive controller ignores them.
+const ACTIONS = [
+    'backToList', 'changeType', 'close', 'dragLeave', 'dragOver', 'drop', 'fieldInput', 'newDeclaration',
+    'paste', 'pickFiles', 'reply', 'retryMine', 'showDeclare', 'showMine', 'submit', 'tabKeydown', 'toggle',
+];
+
 export function defineWidgetController(Controller) {
-    return class extends Controller {
+    const WidgetController = class extends Controller {
         static targets = [
             'fab', 'panel', 'tabDeclare', 'tabMine', 'count', 'declarePane', 'minePane',
             'form', 'question', 'drop', 'fileInput', 'files', 'filesError',
@@ -65,7 +75,40 @@ export function defineWidgetController(Controller) {
             this.errorEventId = this.sentryEventIdValue || null;
         }
 
+        // Two Stimulus applications can connect this controller to the same element: an error page rendered by
+        // Turbo (the previous page's application still runs when standalone.js starts another one), or
+        // standalone.js on a host that starts Stimulus without an import map. Only the first controller connected
+        // to an element is active: the others ignore every action, own no listener and release nothing. When the
+        // active one disconnects, the next one still connected takes over; once all are gone the element (or the
+        // element that replaces it) is free again.
         connect() {
+            const claims = CLAIMS.get(this.element) ?? [];
+            CLAIMS.set(this.element, claims);
+            claims.push(this);
+            if (claims[0] === this) {
+                this.activate();
+            }
+        }
+
+        disconnect() {
+            const claims = CLAIMS.get(this.element) ?? [];
+            const index = claims.indexOf(this);
+            if (-1 === index) {
+                return;
+            }
+            claims.splice(index, 1);
+            if (0 !== index) {
+                return;
+            }
+            this.deactivate();
+            claims[0]?.activate();
+        }
+
+        get active() {
+            return CLAIMS.get(this.element)?.[0] === this;
+        }
+
+        activate() {
             // Error mode renders the widget hidden, so that a page whose scripts fail shows no dead button.
             this.element.hidden = false;
 
@@ -83,7 +126,7 @@ export function defineWidgetController(Controller) {
             this.openDeepLink();
         }
 
-        disconnect() {
+        deactivate() {
             this.element.removeEventListener('focusin', this.keepFocus);
             this.element.removeEventListener('keydown', this.onKeydown);
         }
@@ -856,4 +899,13 @@ export function defineWidgetController(Controller) {
             return element;
         }
     };
+
+    for (const name of ACTIONS) {
+        const action = WidgetController.prototype[name];
+        WidgetController.prototype[name] = function (...args) {
+            return this.active ? action.apply(this, args) : undefined;
+        };
+    }
+
+    return WidgetController;
 }
