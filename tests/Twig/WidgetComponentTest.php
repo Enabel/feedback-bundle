@@ -33,12 +33,14 @@ final class WidgetComponentTest extends WebTestCase
 
     private static bool $security = true;
 
+    private static bool $csrf = true;
+
     /**
      * @param array<string, mixed> $options
      */
     protected static function createKernel(array $options = []): KernelInterface
     {
-        return new TestKernel(self::$config, self::$security);
+        return new TestKernel(self::$config, self::$security, self::$csrf);
     }
 
     protected function setUp(): void
@@ -52,6 +54,7 @@ final class WidgetComponentTest extends WebTestCase
         TestKernel::$httpClient = null;
         self::$config = ['dsn' => self::DSN];
         self::$security = true;
+        self::$csrf = true;
         parent::tearDown();
     }
 
@@ -84,6 +87,21 @@ final class WidgetComponentTest extends WebTestCase
     {
         self::$security = false;
         $client = static::createClient();
+
+        $crawler = $client->request('GET', '/page');
+        self::assertResponseIsSuccessful();
+        self::assertSame('Host page', $crawler->filter('main')->text());
+        self::assertStringNotContainsString('fbk-', (string) $client->getResponse()->getContent());
+
+        $client->request('GET', '/_feedback/tickets');
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('{"error":"not_found"}', $client->getResponse()->getContent());
+    }
+
+    public function testRendersNothingAndAnswers404WithoutCsrfProtection(): void
+    {
+        self::$csrf = false;
+        $client = $this->loggedIn();
 
         $crawler = $client->request('GET', '/page');
         self::assertResponseIsSuccessful();
@@ -134,6 +152,19 @@ final class WidgetComponentTest extends WebTestCase
         self::assertCount(1, $widget->filter('button.fbk-fab.fbk-fab--alert'));
         self::assertCount(1, $widget->filter('input[name="type"][value="bug"][checked]'));
         self::assertCount(1, $widget->filter('.fbk-error-notice:not([hidden])'));
+    }
+
+    public function testErrorModeWithoutSentryEventShowsNoBanner(): void
+    {
+        $client = $this->loggedIn();
+
+        $widget = $this->widget($client->request('GET', '/error-page'));
+
+        self::assertSame('true', $widget->attr(self::PREFIX.'error-value'));
+        self::assertNull($widget->attr(self::PREFIX.'sentry-event-id-value'));
+        self::assertCount(1, $widget->filter('button.fbk-fab.fbk-fab--alert'));
+        self::assertCount(1, $widget->filter('.fbk-error-notice[hidden]'));
+        self::assertCount(0, $widget->filter('.fbk-error-notice:not([hidden])'));
     }
 
     public function testLabelsFollowRequestLocale(): void

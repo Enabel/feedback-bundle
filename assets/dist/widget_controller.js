@@ -37,7 +37,7 @@ export default class extends Controller {
         'fab', 'panel', 'tabDeclare', 'tabMine', 'count', 'declarePane', 'minePane',
         'form', 'question', 'drop', 'fileInput', 'files', 'filesError',
         'formError', 'formErrorText', 'retry', 'submit',
-        'sent', 'sentTitle', 'sentErrors',
+        'errorNotice', 'sent', 'sentTitle', 'sentErrors',
         'mineStatus', 'mineError', 'mineErrorText', 'mineRetry', 'list',
         'detail', 'detailReference', 'detailState', 'detailTitle', 'progress', 'thread',
         'replyForm', 'replyBody', 'replyError', 'replySubmit',
@@ -60,11 +60,19 @@ export default class extends Controller {
         this.busy = false;
         this.mineAction = null;
         this.reference = null;
+        this.listRequested = false;
+        // The error page's event goes with the first bug declared from it, and only with that one.
+        this.errorEventId = this.sentryEventIdValue || null;
     }
 
     connect() {
-        // A Bootstrap modal traps focus by listening to focusin on the document: the widget keeps its own.
-        this.keepFocus = (event) => event.stopPropagation();
+        // A Bootstrap modal traps focus by listening to focusin on the document. While the panel is open
+        // the widget keeps the focus; closed, it lets the host's trap work (Tab out of a modal).
+        this.keepFocus = (event) => {
+            if (!this.panelTarget.hidden) {
+                event.stopPropagation();
+            }
+        };
         this.onKeydown = (event) => this.keydown(event);
         this.element.addEventListener('focusin', this.keepFocus);
         this.element.addEventListener('keydown', this.onKeydown);
@@ -91,6 +99,16 @@ export default class extends Controller {
         this.panelTarget.hidden = false;
         this.fabTarget.setAttribute('aria-expanded', 'true');
         this.focusPane();
+        this.preloadList();
+    }
+
+    // The count on the "My requests" tab is known as soon as the panel opens; a failure stays silent here.
+    preloadList() {
+        if (this.listRequested) {
+            return;
+        }
+        this.listRequested = true;
+        this.loadList({ silent: true });
     }
 
     close() {
@@ -182,6 +200,12 @@ export default class extends Controller {
             this.questionTargets[index].textContent = this.label(`question.${this.type}.${key}`);
             this.clearFieldError(this.answerField(index));
         });
+        this.errorNoticeTarget.hidden = this.attachedEventId() === null;
+    }
+
+    // The Sentry event is attached to a bug only, and to the first declaration only.
+    attachedEventId() {
+        return this.type === 'bug' ? this.errorEventId : null;
     }
 
     async submit(event) {
@@ -199,8 +223,9 @@ export default class extends Controller {
             answers[key] = value === '' ? null : value;
         });
 
+        let response;
         try {
-            const response = await this.request(this.declareUrlValue, {
+            response = await this.request(this.declareUrlValue, {
                 method: 'POST',
                 json: {
                     type: this.type,
@@ -209,25 +234,39 @@ export default class extends Controller {
                     url: window.location.href,
                     route: this.routeValue,
                     viewport: `${window.innerWidth}x${window.innerHeight}`,
-                    sentryEventId: this.sentryEventIdValue || null,
+                    sentryEventId: this.attachedEventId(),
                 },
             });
+        } catch {
+            // Network failure: nothing was recorded, the user can send again.
+            this.showFormError(this.label('error.unavailable'), true);
+            this.setBusy(false);
 
+            return;
+        }
+
+        try {
             if (response.status === 201) {
-                const ticket = await response.json();
-                const failures = await this.upload(ticket.reference);
-                this.showSent(ticket.reference, failures);
-                this.resetForm();
+                // Recorded, whatever the body says: never offer to send it again.
+                await this.declared((await this.json(response))?.reference);
 
                 return;
             }
             await this.declareFailed(response);
-        } catch {
-            // Network failure or unreadable answer: nothing is lost, the user can send again.
-            this.showFormError(this.label('error.unavailable'), true);
         } finally {
             this.setBusy(false);
         }
+    }
+
+    async declared(reference) {
+        this.errorEventId = null;
+        const known = typeof reference === 'string' && reference !== '';
+        const failures = known
+            ? await this.upload(reference)
+            : this.files.map((file) => ({ name: file.name, message: this.label('error.reference_unknown') }));
+        this.showSent(known ? reference : null, failures);
+        this.resetForm();
+        this.loadList({ silent: true });
     }
 
     validate() {
@@ -271,6 +310,11 @@ export default class extends Controller {
         }
         if (response.status === 401 || response.status === 403) {
             this.showFormError(this.label('error.session'), false);
+
+            return;
+        }
+        if (response.status === 400) {
+            this.showFormError(this.label('error.bad_request'), false);
 
             return;
         }
@@ -335,12 +379,15 @@ export default class extends Controller {
         this.retryTarget.disabled = busy;
         this.submitTarget.setAttribute('aria-busy', String(busy));
         this.submitTarget.textContent = this.label(busy ? 'form.sending' : 'form.submit');
+        this.filesTarget.querySelectorAll('button').forEach((button) => {
+            button.disabled = busy;
+        });
     }
 
     showSent(reference, failures) {
         this.formTarget.hidden = true;
         this.sentTarget.hidden = false;
-        this.sentTitleTarget.textContent = this.label('sent.title', { reference });
+        this.sentTitleTarget.textContent = reference === null ? this.label('sent.title_unknown') : this.label('sent.title', { reference });
         this.sentErrorsTarget.replaceChildren(...failures.map(({ name, message }) => this.node('li', '', this.label('sent.attachment_failed', { name, message }))));
         this.sentErrorsTarget.hidden = failures.length === 0;
         this.sentTitleTarget.focus();
@@ -423,6 +470,9 @@ export default class extends Controller {
     }
 
     removeFile(index) {
+        if (this.busy) {
+            return;
+        }
         this.files.splice(index, 1);
         this.renderFiles();
         this.filesErrorTarget.hidden = true;
@@ -434,6 +484,7 @@ export default class extends Controller {
             const remove = this.node('button', 'fbk-file-remove', '×');
             remove.type = 'button';
             remove.setAttribute('aria-label', this.label('form.files.remove', { name: file.name }));
+            remove.disabled = this.busy;
             remove.addEventListener('click', () => this.removeFile(index));
 
             return this.node('li', 'fbk-file', this.node('span', 'fbk-file-name', `${file.name} (${this.size(file.size)})`), remove);
@@ -453,7 +504,7 @@ export default class extends Controller {
 
     async upload(reference) {
         const failures = [];
-        for (const file of this.files) {
+        for (const file of [...this.files]) {
             const body = new FormData();
             body.append('file', file, file.name);
             try {
@@ -470,6 +521,9 @@ export default class extends Controller {
     }
 
     async uploadError(response) {
+        if (response.status === 401 || response.status === 403) {
+            return this.label('error.session');
+        }
         if (response.status !== 422) {
             return this.label('error.attachment_unavailable');
         }
@@ -498,21 +552,29 @@ export default class extends Controller {
         });
     }
 
-    async loadList() {
-        this.mineAction = () => this.loadList();
-        this.hideMineError();
-        this.mineStatusTarget.textContent = this.label('mine.loading');
+    async loadList({ silent = false } = {}) {
+        this.listRequested = true;
+        if (!silent) {
+            this.mineAction = () => this.loadList();
+            this.hideMineError();
+            this.mineStatusTarget.textContent = this.label('mine.loading');
+        }
 
         try {
             const response = await this.request(this.listUrlValue);
-            if (!response.ok) {
-                this.mineFailed(response);
+            const tickets = response.ok ? await response.json() : null;
+            if (Array.isArray(tickets)) {
+                this.renderList(tickets);
 
                 return;
             }
-            this.renderList(await response.json());
+            if (!silent) {
+                this.mineFailed(response);
+            }
         } catch {
-            this.showMineError(this.label('error.unavailable'), true);
+            if (!silent) {
+                this.showMineError(this.label('error.unavailable'), true);
+            }
         }
     }
 
@@ -648,6 +710,9 @@ export default class extends Controller {
         if (response.status === 401 || response.status === 403) {
             return this.label('error.session');
         }
+        if (response.status === 400) {
+            return this.label('error.bad_request');
+        }
 
         return this.label('error.unavailable');
     }
@@ -699,6 +764,7 @@ export default class extends Controller {
         this.panelTarget.hidden = false;
         this.fabTarget.setAttribute('aria-expanded', 'true');
         this.showTicket(reference);
+        this.preloadList();
     }
 
     // Helpers

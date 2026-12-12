@@ -30,7 +30,7 @@ use Symfony\UX\TwigComponent\TwigComponentBundle;
 
 /**
  * Minimal application: boots the bundle with the given "enabel_feedback" configuration, or without any,
- * and with or without the security services (SecurityBundle, CSRF protection). Public aliases give the
+ * and with or without the security services (SecurityBundle, CSRF protection, each on its own). Public aliases give the
  * tests access to the bundle's services; /page/{_locale} and /error-page render the widget.
  */
 final class TestKernel extends Kernel
@@ -48,8 +48,11 @@ final class TestKernel extends Kernel
     /**
      * @param array<string, mixed>|null $feedback configuration of enabel_feedback, null for none
      */
-    public function __construct(private readonly ?array $feedback = null, private readonly bool $security = true)
-    {
+    public function __construct(
+        private readonly ?array $feedback = null,
+        private readonly bool $security = true,
+        private readonly bool $csrf = true,
+    ) {
         parent::__construct('test', true);
 
         (new Filesystem())->remove($this->getCacheDir());
@@ -68,12 +71,12 @@ final class TestKernel extends Kernel
 
     public function getCacheDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security])).'/cache';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf])).'/cache';
     }
 
     public function getLogDir(): string
     {
-        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security])).'/log';
+        return sys_get_temp_dir().'/enabel_feedback_tests/'.md5(serialize([$this->feedback, $this->security, $this->csrf])).'/log';
     }
 
     protected function configureContainer(ContainerBuilder $container, LoaderInterface $loader): void
@@ -84,7 +87,7 @@ final class TestKernel extends Kernel
             'http_method_override' => false,
             'handle_all_throwables' => true,
             'php_errors' => ['log' => true],
-            'csrf_protection' => $this->security,
+            'csrf_protection' => $this->security && $this->csrf,
             'session' => ['handler_id' => null, 'cookie_secure' => 'auto', 'cookie_samesite' => 'lax'],
             'default_locale' => 'en',
             'translator' => ['fallbacks' => ['en']],

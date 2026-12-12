@@ -53,7 +53,8 @@
                             <label class="fbk-type" for="fbk-type-improvement">{{ l['type.improvement'] }}</label>
                         </fieldset>
 
-                        <p class="fbk-notice fbk-error-notice"{{ error ? '' : ' hidden' }}>
+                        {# Only when the error page has a Sentry event to attach. #}
+                        <p class="fbk-notice fbk-error-notice"{{ this.sentryEventId is null ? ' hidden' }} data-{{ c }}-target="errorNotice">
                             <span class="fbk-notice-icon" aria-hidden="true">!</span> {{ l['error.notice'] }}
                         </p>
 

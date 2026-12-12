@@ -50,7 +50,7 @@ final readonly class ContextCollector
      */
     private function sentryEventId(mixed $value): ?string
     {
-        return \is_string($value) && 1 === preg_match('/^[0-9a-f]{32}$/', $value) ? $value : null;
+        return \is_string($value) && 1 === preg_match('/^[0-9a-f]{32}\z/', $value) ? $value : null;
     }
 
     private function text(mixed $value): ?string

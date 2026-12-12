@@ -85,5 +85,6 @@ final class ContextCollectorTest extends TestCase
 
         self::assertSame($eventId, $collector->collect(Request::create('/'), ['sentryEventId' => $eventId])['sentryEventId']);
         self::assertNull($collector->collect(Request::create('/'), ['sentryEventId' => '<script>'])['sentryEventId']);
+        self::assertNull($collector->collect(Request::create('/'), ['sentryEventId' => $eventId."\n"])['sentryEventId']);
     }
 }
