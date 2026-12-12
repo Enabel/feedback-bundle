@@ -37,7 +37,7 @@ final class FeedbackClient
 
     private readonly ?Dsn $dsn;
 
-    /** Whether the rejected-credentials warning was logged (once per process, not once per request). */
+    /** Whether the rejected-credentials warning was logged (once per client instance: under PHP-FPM, once per request that reaches Feedback). */
     private bool $credentialsWarned = false;
 
     /**

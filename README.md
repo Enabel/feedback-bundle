@@ -74,7 +74,7 @@ The template serves every status, and error mode (alert button, "bug" preselecte
 - The component renders nothing when the widget is disabled (empty DSN), when the host lacks the security services or the routes, and for an anonymous visitor.
 - The widget is rendered `hidden` and shows when its Stimulus controller connects: the stylesheet is loaded with the (lazy) controller, so the button never sits unstyled in the page.
 - With Turbo, the panel is closed and its transient state reset before Turbo caches the page (`turbo:before-cache`), so a page restored from the cache never shows an open panel with dead buttons. Without Turbo this does nothing.
-- Attachments go through the host's PHP before they are relayed: set `upload_max_filesize` and `post_max_size` to at least `10M` (the widget accepts files up to 10 MB). A file PHP refuses is reported to the user as too large.
+- Attachments go through the host's PHP before they are relayed: set `upload_max_filesize` to at least `10M` and `post_max_size` above it, for example `12M` (the widget accepts files up to 10 MB, and the request carries a little more than the file). A file PHP refuses is reported to the user as too large.
 - It renders `data-*` attributes for the controller `enabel--feedback--widget`: the endpoint URLs, the CSRF token (id `enabel_feedback`), the current route, `error` and, on an error page, the id of the last Sentry event.
 - The styles are self-contained (classes prefixed with `fbk-`, the host's element styles reverted inside the widget), above Bootstrap modals (`z-index: 1100`), with the main colour read from `--bs-primary`.
 - A link to the host application with `?feedback=<reference>` (as in the e-mails sent to external requesters) opens the widget on that request.

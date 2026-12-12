@@ -137,6 +137,8 @@ export function defineWidgetController(Controller) {
         }
 
         deactivate() {
+            // Without a controller the button would be visible and dead; a successor's activate() shows it again.
+            this.element.hidden = true;
             this.element.removeEventListener('focusin', this.keepFocus);
             this.element.removeEventListener('keydown', this.onKeydown);
             document.removeEventListener('turbo:before-cache', this.onBeforeCache);
@@ -161,6 +163,13 @@ export function defineWidgetController(Controller) {
             this.hideMineError();
             this.mineStatusTarget.textContent = '';
             this.replyErrorTarget.hidden = true;
+            // A call still in flight must not leave disabled buttons in the snapshot (DOM only: this.busy is
+            // the business of that call).
+            for (const button of [this.submitTarget, this.retryTarget, this.replySubmitTarget]) {
+                button.disabled = false;
+                button.setAttribute('aria-busy', 'false');
+            }
+            this.submitTarget.textContent = this.label('form.submit');
             this.reference = null;
             this.mineAction = null;
             this.listRequested = false;
