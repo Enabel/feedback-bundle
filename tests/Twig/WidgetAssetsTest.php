@@ -106,6 +106,51 @@ final class WidgetAssetsTest extends TestCase
         }
     }
 
+    /**
+     * A state with a label is one the widget knows: it has its badge colour, in the script and in the stylesheet
+     * ("new" keeps the colour of the bare badge).
+     */
+    public function testEveryLabelledStateHasItsBadge(): void
+    {
+        $labels = (new \ReflectionClassConstant(Widget::class, 'LABELS'))->getValue();
+        self::assertIsArray($labels);
+        $states = array_values(array_map(
+            static fn (string $label): string => substr($label, \strlen('state.')),
+            array_filter($labels, static fn (mixed $label): bool => \is_string($label) && str_starts_with($label, 'state.')),
+        ));
+        sort($states);
+
+        $source = (string) file_get_contents(self::ROOT.'/assets/dist/widget.js');
+        preg_match('/^const PROGRESS_STEP = \{(.*?)\};/m', $source, $steps);
+        preg_match_all('/(\w+):/', $steps[1] ?? '', $onPath);
+        preg_match('/^const STATES = \[\.\.\.Object\.keys\(PROGRESS_STEP\), (.*?)\];/m', $source, $list);
+        preg_match_all("/'(\w+)'/", $list[1] ?? '', $others);
+        $known = [...$onPath[1], ...$others[1]];
+        sort($known);
+
+        self::assertContains('resolved', $states);
+        self::assertSame($states, $known);
+
+        $css = (string) file_get_contents(self::ROOT.'/assets/dist/feedback-widget.css');
+        foreach (array_diff($states, ['new']) as $state) {
+            self::assertMatchesRegularExpression('/^\.fbk-state--'.$state.'[ ,]/m', $css, $state);
+        }
+        self::assertMatchesRegularExpression('/^\.fbk-state--in_prod,\n\.fbk-state--resolved \{ background: var\(--fbk-success\);/m', $css, '"resolved" is good news: the colour of "in production".');
+    }
+
+    /**
+     * A newer Feedback server may send a state this version has no label for: the widget shows its raw value made
+     * readable, with the neutral badge and no progress path, and builds no class name from it.
+     */
+    public function testAStateWithoutLabelDegradesToItsReadableValue(): void
+    {
+        $source = (string) file_get_contents(self::ROOT.'/assets/dist/widget.js');
+
+        self::assertStringContainsString("typeof state === 'string' ? state.replaceAll('_', ' ').trim() : ''", $source);
+        self::assertStringContainsString("fbk-state--\${STATES.includes(state) ? state : 'unknown'}", $source);
+        self::assertStringContainsString('if (!Number.isInteger(current)) {', $source);
+    }
+
     public function testCataloguesHaveEveryLabelInBothLocalesSorted(): void
     {
         $labels = (new \ReflectionClassConstant(Widget::class, 'LABELS'))->getValue();

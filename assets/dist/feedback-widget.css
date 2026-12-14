@@ -631,7 +631,8 @@ textarea.fbk-input {
 .fbk-state--in_progress { background: #fff0cc; color: #6b4b00; }
 .fbk-state--to_test,
 .fbk-state--validated { background: #ece2f7; color: #5a2d91; }
-.fbk-state--in_prod { background: var(--fbk-success); color: #fff; }
+.fbk-state--in_prod,
+.fbk-state--resolved { background: var(--fbk-success); color: #fff; }
 .fbk-state--later,
 .fbk-state--refused,
 .fbk-state--not_a_bug { background: #eceff2; color: var(--fbk-muted); }
