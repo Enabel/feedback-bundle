@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.2.0](https://github.com/Enabel/feedback-bundle/tree/v0.2.0) (2026-12-14)
+
+**Implemented enhancements:**
+
+- New closing state `resolved` (the request was settled without development): `en` and `fr` labels, the badge colour of "In production", a short "Received → Resolved" path in the detail view, and its explanation shown in the thread like the reason of a refusal.
+- A state the widget has no label for (a newer Feedback server) is shown as its raw value made readable (`some_state` → "Some state"), with the neutral badge and no progress path.
+
 ## [v0.1.0](https://github.com/Enabel/feedback-bundle/tree/v0.1.0) (2026-12-14)
 
 **Implemented enhancements:**
