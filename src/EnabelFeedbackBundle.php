@@ -41,7 +41,8 @@ final class EnabelFeedbackBundle extends AbstractBundle
         }
 
         // A literal DSN is checked now; one read from the environment is checked when the client is built.
-        if (!str_contains($dsn, '%')) {
+        // The default still holds '%env(...)%'; a value set by the host arrives as an env placeholder.
+        if (!str_contains($dsn, '%') && $builder->resolveEnvPlaceholders($dsn, true) === $dsn) {
             Dsn::parse($dsn);
         }
 

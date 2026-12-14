@@ -93,7 +93,15 @@ final readonly class WidgetController
             if ($file instanceof UploadedFile && \in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true)) {
                 return $this->error('file_too_large', 413);
             }
-            if (!$file instanceof UploadedFile || !$file->isValid()) {
+            // Above post_max_size PHP drops the whole body: no file at all reaches the application.
+            if (null === $file && $request->server->getInt('CONTENT_LENGTH') > UploadedFile::getMaxFilesize()) {
+                return $this->error('file_too_large', 413);
+            }
+            // Partial upload, no temporary directory, disk full: the host could not receive the file.
+            if ($file instanceof UploadedFile && !$file->isValid()) {
+                return $this->error('upload_failed', 400);
+            }
+            if (!$file instanceof UploadedFile) {
                 throw new ValidationFailed(['file' => 'required']);
             }
 

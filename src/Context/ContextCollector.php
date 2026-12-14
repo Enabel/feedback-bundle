@@ -16,12 +16,11 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * Builds the "context" of a declaration: what the browser reports (url, route, viewport) and what
- * the server knows (user agent, environment, release, last Sentry event, the user being impersonated).
+ * the server knows (user agent, environment, release, the user being impersonated).
  */
 final readonly class ContextCollector
 {
     public function __construct(
-        private LastSentryEventId $lastSentryEventId,
         private string $environment,
         private ?string $release = null,
         private RequesterUser $requesterUser = new RequesterUser(),
@@ -42,7 +41,8 @@ final readonly class ContextCollector
             'release' => '' === $this->release ? null : $this->release,
             'userAgent' => $this->text($request->headers->get('User-Agent')),
             'viewport' => $this->text($fromBrowser['viewport'] ?? null),
-            'sentryEventId' => $this->sentryEventId($fromBrowser['sentryEventId'] ?? null) ?? $this->lastSentryEventId->get(),
+            // Only what the error page rendered: the SDK's last event belongs to another request.
+            'sentryEventId' => $this->sentryEventId($fromBrowser['sentryEventId'] ?? null),
             // Under switch_user the requester is the original user; this names the one they act as.
             'impersonating' => $this->requesterUser->impersonated(),
         ];

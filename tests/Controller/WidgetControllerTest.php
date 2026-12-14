@@ -247,6 +247,32 @@ final class WidgetControllerTest extends WebTestCase
         self::assertSame([], $this->upstream);
     }
 
+    public function testRequestAbovePostMaxSizeIsTooLarge(): void
+    {
+        $client = $this->browser(new MockResponse('{}', ['http_code' => 201]));
+        $this->logIn($client);
+
+        // Above post_max_size PHP drops the whole body: no file, only the announced length.
+        $client->request('POST', '/_feedback/tickets/IMPALA-1/attachments', server: ['HTTP_X-CSRF-Token' => self::CSRF, 'CONTENT_LENGTH' => (string) (UploadedFile::getMaxFilesize() + 1)]);
+
+        self::assertResponseStatusCodeSame(413);
+        self::assertSame(['error' => 'file_too_large'], $this->decoded($client));
+        self::assertSame([], $this->upstream);
+    }
+
+    public function testUploadTheHostCouldNotReceiveIsNotReportedAsMissing(): void
+    {
+        $client = $this->browser(new MockResponse('{}', ['http_code' => 201]));
+        $this->logIn($client);
+
+        foreach ([\UPLOAD_ERR_PARTIAL, \UPLOAD_ERR_NO_TMP_DIR, \UPLOAD_ERR_CANT_WRITE] as $error) {
+            $client->request('POST', '/_feedback/tickets/IMPALA-1/attachments', files: ['file' => new UploadedFile(__FILE__, 'shot.png', 'image/png', $error, true)], server: ['HTTP_X-CSRF-Token' => self::CSRF]);
+            self::assertResponseStatusCodeSame(400);
+            self::assertSame(['error' => 'upload_failed'], $this->decoded($client));
+        }
+        self::assertSame([], $this->upstream);
+    }
+
     public function testUnavailableUpstreamGives503(): void
     {
         $client = $this->browser(

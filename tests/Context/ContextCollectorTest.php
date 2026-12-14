@@ -30,7 +30,7 @@ final class ContextCollectorTest extends TestCase
     {
         $request = Request::create('/feedback', 'POST', server: ['HTTP_USER_AGENT' => 'Firefox/200', 'HTTP_REFERER' => 'https://app.test/from-referer']);
 
-        $context = (new ContextCollector(new LastSentryEventId(), 'production', '1.4.2'))->collect($request, [
+        $context = (new ContextCollector('production', '1.4.2'))->collect($request, [
             'url' => 'https://app.test/trips/12',
             'route' => 'trip_show',
             'viewport' => '1366x768',
@@ -53,7 +53,7 @@ final class ContextCollectorTest extends TestCase
     {
         $request = Request::create('/feedback', 'POST', server: ['HTTP_REFERER' => 'https://app.test/from-referer']);
 
-        $context = (new ContextCollector(new LastSentryEventId(), 'dev'))->collect($request, ['route' => 7]);
+        $context = (new ContextCollector('dev'))->collect($request, ['route' => 7]);
 
         self::assertSame('https://app.test/from-referer', $context['url']);
         self::assertNull($context['route']);
@@ -63,11 +63,12 @@ final class ContextCollectorTest extends TestCase
 
     public function testEmptyReleaseIsNull(): void
     {
-        self::assertNull((new ContextCollector(new LastSentryEventId(), 'dev', ''))->collect(Request::create('/'), [])['release']);
+        self::assertNull((new ContextCollector('dev', ''))->collect(Request::create('/'), [])['release']);
     }
 
-    public function testLastSentryEventIdIsReadFromTheSdk(): void
+    public function testLastSentryEventOfTheProcessIsNotAttached(): void
     {
+        // The error page reads the id of its own event (Widget component, same request)...
         $lastEventId = new LastSentryEventId();
         self::assertNull($lastEventId->get());
 
@@ -75,14 +76,16 @@ final class ContextCollectorTest extends TestCase
 
         self::assertNotNull($eventId);
         self::assertSame((string) $eventId, $lastEventId->get());
-        self::assertSame((string) $eventId, (new ContextCollector($lastEventId, 'dev'))->collect(Request::create('/'), [])['sentryEventId']);
+        // ...but a declaration never picks up the hub's last event: in a long-running worker it may
+        // be another request's, another user's.
+        self::assertNull((new ContextCollector('dev'))->collect(Request::create('/'), [])['sentryEventId']);
     }
 
     public function testSentryEventIdSentByTheErrorPageWins(): void
     {
         // The declaration is a later request than the failing one: the id comes from the error page.
         $eventId = 'fc6d8c0c43fc4630ad850ee518f1b9d0';
-        $collector = new ContextCollector(new LastSentryEventId(), 'prod');
+        $collector = new ContextCollector('prod');
 
         self::assertSame($eventId, $collector->collect(Request::create('/'), ['sentryEventId' => $eventId])['sentryEventId']);
         self::assertNull($collector->collect(Request::create('/'), ['sentryEventId' => '<script>'])['sentryEventId']);

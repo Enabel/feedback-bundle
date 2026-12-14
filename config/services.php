@@ -42,7 +42,6 @@ return static function (ContainerConfigurator $container): void {
 
     $services->set(ContextCollector::class)
         ->args([
-            '$lastSentryEventId' => service(LastSentryEventId::class),
             '$environment' => param('kernel.environment'),
             '$release' => env('default::SENTRY_RELEASE'),
             '$requesterUser' => service(RequesterUser::class),

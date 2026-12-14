@@ -51,6 +51,25 @@ final class ConfigurationTest extends TestCase
         self::assertTrue($client->isEnabled());
     }
 
+    public function testDsnSetFromTheEnvironmentByTheHostBoots(): void
+    {
+        // What the README shows: the host writes the default explicitly in its own configuration.
+        foreach (['' => false, 'nonsense' => false, 'https://t0k3n@feedback.enabel.be/impala' => true] as $value => $enabled) {
+            putenv('FEEDBACK_DSN='.$value);
+            try {
+                $kernel = new TestKernel(['dsn' => '%env(FEEDBACK_DSN)%']);
+                $kernel->boot();
+
+                $client = $kernel->getContainer()->get('test.feedback_client');
+            } finally {
+                putenv('FEEDBACK_DSN');
+            }
+
+            self::assertInstanceOf(FeedbackClient::class, $client);
+            self::assertSame($enabled, $client->isEnabled(), $value);
+        }
+    }
+
     public function testMalformedDsnFailsContainerBuild(): void
     {
         $this->expectException(\InvalidArgumentException::class);
