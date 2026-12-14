@@ -2,7 +2,7 @@
 <html lang="{{ app.request.locale }}">
 <head>
 <title>Error</title>
-<twig:Enabel:Feedback:StandaloneAssets />
+<twig:Enabel:Feedback:StandaloneAssets :nonce="app.request.query.get('nonce')" />
 </head>
 <body>
 <main>Oops, an error occurred</main>

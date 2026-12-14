@@ -22,6 +22,7 @@ use Symfony\Component\AssetMapper\ImportMap\ImportMapConfigReader;
  * <twig:Enabel:Feedback:StandaloneAssets /> in the <head> of a page that has no import map and no Stimulus
  * application, such as an error page: the widget's stylesheet and one module script that starts the widget
  * with the host's own Stimulus. No import map, nothing inline: every URL is resolved here, by AssetMapper.
+ * Under a nonce-based Content Security Policy, pass the page's nonce: nonce="{{ csp_nonce('script') }}".
  *
  * The error page must never fail because of its assets: when anything cannot be resolved (no AssetMapper, no
  * "@hotwired/stimulus" in importmap.php, a file missing, an unreadable import map), nothing is rendered.
@@ -33,6 +34,12 @@ final class StandaloneAssets
     private const string STYLESHEET = EnabelFeedbackBundle::ASSET_NAMESPACE.'/feedback-widget.css';
     private const string SCRIPT = EnabelFeedbackBundle::ASSET_NAMESPACE.'/standalone.js';
     private const string WIDGET = EnabelFeedbackBundle::ASSET_NAMESPACE.'/widget.js';
+
+    /**
+     * The page's CSP nonce for scripts, for a host whose script-src has 'strict-dynamic' or no 'self': without it
+     * the browser blocks the module script (e.g. nonce="{{ csp_nonce('script') }}" with NelmioSecurityBundle).
+     */
+    public ?string $nonce = null;
 
     /** @var array{stylesheet: string, script: string, stimulus: string, widget: string}|false|null */
     private array|false|null $urls = null;
