@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [v0.1.0](https://github.com/Enabel/feedback-bundle/tree/v0.1.0) (2026-12-14)
+
+**Implemented enhancements:**
 
 - Bundle skeleton, `enabel_feedback.dsn` configuration, Feedback API client, requester resolver and context collector.
 - Same-origin widget endpoints under `/_feedback`.

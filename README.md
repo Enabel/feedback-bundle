@@ -47,7 +47,7 @@ composer require enabel/feedback-bundle
 
 ## Error page
 
-The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-contained page that loads no import map and no Stimulus on purpose (it must keep working when the asset pipeline is broken; `importmap()` throws at render time when an entrypoint or a mapped file is missing). The widget therefore comes with its own assets, through a second component, one line in each block of the error page. This needs `enabel/ux` from the release that contains the ErrorPage `head` and `body_end` blocks: `TODO(release): minimum enabel/ux version with ErrorPage blocks`.
+The error page of an Enabel application is `<twig:Enabel:Ux:ErrorPage>`: a self-contained page that loads no import map and no Stimulus on purpose (it must keep working when the asset pipeline is broken; `importmap()` throws at render time when an entrypoint or a mapped file is missing). The widget therefore comes with its own assets, through a second component, one line in each block of the error page. This needs `enabel/ux` 2.12.0 or later, the release that added the ErrorPage `head` and `body_end` blocks.
 
 ```twig
 {# templates/bundles/TwigBundle/Exception/error.html.twig #}
