@@ -238,7 +238,8 @@ export function defineWidgetController(Controller) {
 
                 return;
             }
-            (this.listTarget.querySelector('button') ?? this.tabMineTarget).focus();
+            // The first thing that can take the focus: a request still being followed, else the folded block of closed ones.
+            (this.listTarget.querySelector(':scope > li > button, summary') ?? this.tabMineTarget).focus();
         }
 
         // Tabs
@@ -657,6 +658,13 @@ export function defineWidgetController(Controller) {
                     return;
                 }
                 const item = Array.from(this.listTarget.querySelectorAll('button')).find((button) => button.dataset.reference === reference);
+                // A closed request reached without unfolding the block (a link from an e-mail, or closed
+                // meanwhile): unfold it, nothing inside a folded block can take the focus.
+                const folded = item?.closest('details');
+                if (folded && !folded.open) {
+                    folded.open = true;
+                    this.closedOpen = true;
+                }
                 (item ?? this.tabMineTarget).focus();
             });
         }
