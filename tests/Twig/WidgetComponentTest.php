@@ -236,7 +236,7 @@ final class WidgetComponentTest extends WebTestCase
             'in_prod' => 'En production',
             'refused' => 'Refusée',
             'not_a_bug' => 'Pas un bug',
-            'resolved' => 'Résolu',
+            'resolved' => 'Résolue',
         ];
         foreach ($states as $state => $label) {
             self::assertSame($label, $labels['state.'.$state] ?? null, $state);

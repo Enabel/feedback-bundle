@@ -635,7 +635,8 @@ textarea.fbk-input {
 .fbk-state--resolved { background: var(--fbk-success); color: #fff; }
 .fbk-state--later,
 .fbk-state--refused,
-.fbk-state--not_a_bug { background: #eceff2; color: var(--fbk-muted); }
+.fbk-state--not_a_bug,
+.fbk-state--unknown { background: #eceff2; color: var(--fbk-muted); }
 
 .fbk-back {
     padding: 0;
