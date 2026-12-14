@@ -51,6 +51,7 @@ final class Widget
         'error.reference_unknown',
         'error.session',
         'error.unavailable',
+        'error.upload_failed',
         'form.context',
         'form.files',
         'form.files.remove',

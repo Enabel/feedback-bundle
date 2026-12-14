@@ -622,6 +622,10 @@ export function defineWidgetController(Controller) {
             if (response.status === 413) {
                 return this.label('error.file_too_large');
             }
+            // The host could not receive the file (partial upload, no temporary directory, disk full).
+            if (response.status === 400 && (await this.json(response))?.error === 'upload_failed') {
+                return this.label('error.upload_failed');
+            }
             if (response.status !== 422) {
                 return this.label('error.attachment_unavailable');
             }
