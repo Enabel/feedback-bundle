@@ -20,6 +20,9 @@ const PROGRESS = ['new', 'accepted', 'in_progress', 'to_test', 'in_prod'];
 const PROGRESS_STEP = { new: 0, accepted: 1, in_progress: 2, to_test: 3, validated: 3, in_prod: 4 };
 // Settled without development: a positive end that never went through the path above.
 const RESOLVED_PROGRESS = ['new', 'resolved'];
+// The states nothing more is expected from: listed apart, folded. Any other one, a state unknown to this
+// version included, is still being followed.
+const CLOSED = ['in_prod', 'resolved', 'refused', 'not_a_bug'];
 // Every state with its own badge colour (.fbk-state--*); any other one, unknown to this version, gets the neutral badge.
 const STATES = [...Object.keys(PROGRESS_STEP), 'later', 'refused', 'not_a_bug', 'resolved'];
 
@@ -686,22 +689,50 @@ export function defineWidgetController(Controller) {
         }
 
         renderList(tickets) {
-            this.mineStatusTarget.textContent = tickets.length === 0 ? this.label('mine.empty') : '';
-            this.countTarget.textContent = String(tickets.length);
-            this.countTarget.hidden = tickets.length === 0;
+            // What is still being followed first, the last one that moved on top; what is closed apart, folded,
+            // so that a year of settled requests never hides the open ones.
+            const open = tickets.filter((ticket) => !CLOSED.includes(ticket.state))
+                .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+            const closed = tickets.filter((ticket) => CLOSED.includes(ticket.state));
 
-            this.listTarget.replaceChildren(...tickets.map((ticket) => {
-                const item = this.node('button', 'fbk-item',
-                    this.node('span', 'fbk-item-head', this.node('strong', 'fbk-ref', ticket.reference), this.stateBadge(ticket.state)),
-                    this.node('span', 'fbk-item-title', ticket.title),
-                    this.node('span', 'fbk-item-meta', `${this.typeLabel(ticket.type)} · ${this.date(ticket.createdAt)}`),
+            let status = '';
+            if (tickets.length === 0) {
+                status = this.label('mine.empty');
+            } else if (open.length === 0) {
+                status = this.label('mine.none_open');
+            }
+            this.mineStatusTarget.textContent = status;
+            // The tab counts what is still being followed.
+            this.countTarget.textContent = String(open.length);
+            this.countTarget.hidden = open.length === 0;
+
+            const items = open.map((ticket) => this.listItem(ticket));
+            if (closed.length > 0) {
+                const details = this.node('details', 'fbk-closed',
+                    this.node('summary', 'fbk-closed-summary', this.label('mine.closed', { count: closed.length })),
+                    this.node('ul', 'fbk-list', ...closed.map((ticket) => this.listItem(ticket))),
                 );
-                item.type = 'button';
-                item.dataset.reference = ticket.reference;
-                item.addEventListener('click', () => this.showTicket(ticket.reference));
+                // Stays as the person left it when the list is drawn again (back from a ticket, a refresh).
+                details.open = this.closedOpen === true;
+                details.addEventListener('toggle', () => {
+                    this.closedOpen = details.open;
+                });
+                items.push(this.node('li', '', details));
+            }
+            this.listTarget.replaceChildren(...items);
+        }
 
-                return this.node('li', '', item);
-            }));
+        listItem(ticket) {
+            const item = this.node('button', 'fbk-item',
+                this.node('span', 'fbk-item-head', this.node('strong', 'fbk-ref', ticket.reference), this.stateBadge(ticket.state)),
+                this.node('span', 'fbk-item-title', ticket.title),
+                this.node('span', 'fbk-item-meta', `${this.typeLabel(ticket.type)} · ${this.date(ticket.createdAt)}`),
+            );
+            item.type = 'button';
+            item.dataset.reference = ticket.reference;
+            item.addEventListener('click', () => this.showTicket(ticket.reference));
+
+            return this.node('li', '', item);
         }
 
         async showTicket(reference, { focus = true } = {}) {

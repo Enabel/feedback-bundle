@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Implemented enhancements:**
+
+- "My requests" lists what is still being followed first, the last one that moved on top, and folds the closed requests (in production, resolved, refused, not a bug) under a "Closed (n)" block. The count on the tab is the number of requests still being followed.
+
 ## [v0.2.0](https://github.com/Enabel/feedback-bundle/tree/v0.2.0) (2026-12-14)
 
 **Implemented enhancements:**
