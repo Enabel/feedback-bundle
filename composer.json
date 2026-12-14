@@ -1,0 +1,91 @@
+{
+    "name": "enabel/feedback-bundle",
+    "description": "Feedback widget for Enabel Symfony applications: a same-origin controller relays the user's declaration to the central Feedback application",
+    "license": "MIT",
+    "type": "symfony-bundle",
+    "keywords": [
+        "symfony",
+        "symfony-ux",
+        "feedback"
+    ],
+    "authors": [
+        {
+            "name": "Damien LAGAE",
+            "email": "damien.lagae@enabel.be"
+        }
+    ],
+    "require": {
+        "php": ">=8.4",
+        "symfony/config": "^8.0",
+        "symfony/dependency-injection": "^8.0",
+        "symfony/http-client": "^8.0",
+        "symfony/http-foundation": "^8.0",
+        "symfony/http-kernel": "^8.0",
+        "symfony/mime": "^8.0",
+        "symfony/routing": "^8.0",
+        "symfony/security-core": "^8.0",
+        "symfony/security-csrf": "^8.0",
+        "symfony/translation-contracts": "^3.0",
+        "symfony/ux-twig-component": "^2.30 || ^3.0",
+        "twig/twig": "^3.0"
+    },
+    "require-dev": {
+        "ergebnis/composer-normalize": "^2.48",
+        "phpunit/phpunit": "^13.0",
+        "sentry/sentry": "^4.0",
+        "symfony/asset": "^8.0",
+        "symfony/asset-mapper": "^8.0",
+        "symfony/browser-kit": "^8.0",
+        "symfony/css-selector": "^8.0",
+        "symfony/framework-bundle": "^8.0",
+        "symfony/phpunit-bridge": "^8.0",
+        "symfony/property-info": "^8.0",
+        "symfony/security-bundle": "^8.0",
+        "symfony/translation": "^8.0",
+        "symfony/twig-bundle": "^8.0",
+        "symfony/yaml": "^8.0"
+    },
+    "suggest": {
+        "sentry/sentry": "Attaches the id of the last Sentry event to the declaration",
+        "symfony/asset-mapper": "Serves the Stimulus controller and the stylesheet of the widget",
+        "symfony/stimulus-bundle": "Loads the Stimulus controller of the widget",
+        "symfony/translation": "Translates the widget (en, fr)"
+    },
+    "minimum-stability": "stable",
+    "autoload": {
+        "psr-4": {
+            "Enabel\\Feedback\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Enabel\\Feedback\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "ergebnis/composer-normalize": true
+        },
+        "sort-packages": true
+    },
+    "scripts": {
+        "ci": [
+            "@test",
+            "tools/php-cs-fixer/vendor/bin/php-cs-fixer fix --dry-run --diff",
+            "@tools:run:phpstan"
+        ],
+        "test": "vendor/bin/phpunit",
+        "tools:run": [
+            "@tools:run:php-cs-fixer",
+            "@tools:run:phpstan"
+        ],
+        "tools:run:php-cs-fixer": "tools/php-cs-fixer/vendor/bin/php-cs-fixer fix",
+        "tools:run:phpstan": "tools/phpstan/vendor/bin/phpstan --memory-limit=1G",
+        "tools:upgrade": [
+            "@tools:upgrade:php-cs-fixer",
+            "@tools:upgrade:phpstan"
+        ],
+        "tools:upgrade:php-cs-fixer": "composer upgrade -W -d tools/php-cs-fixer",
+        "tools:upgrade:phpstan": "composer upgrade -W -d tools/phpstan"
+    }
+}

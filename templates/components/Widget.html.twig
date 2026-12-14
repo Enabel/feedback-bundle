@@ -1,0 +1,138 @@
+{#
+    Feedback widget: a floating button and a non-modal panel, driven by the Stimulus controller
+    "enabel--feedback--widget". Self-contained styles, every class prefixed with "fbk-".
+#}
+{% if this.visible %}
+    {% set c = 'enabel--feedback--widget' %}
+    {% set l = this.labels %}
+    {% set urls = this.urls %}
+    {#
+        Hidden until the controller connects: its stylesheet comes with the lazy controller, so the markup would
+        otherwise sit unstyled in the page flow; on an error page the scripts may fail to load (no dead button).
+    #}
+    <div {{ attributes.defaults({class: 'fbk-widget'}) }} hidden
+        data-controller="{{ c }}"
+        data-{{ c }}-declare-url-value="{{ urls.declare }}"
+        data-{{ c }}-list-url-value="{{ urls.list }}"
+        data-{{ c }}-ticket-url-value="{{ urls.ticket }}"
+        data-{{ c }}-csrf-token-value="{{ this.csrfToken }}"
+        data-{{ c }}-route-value="{{ this.route }}"
+        data-{{ c }}-error-value="{{ error ? 'true' : 'false' }}"
+        {% if this.sentryEventId is not null %}data-{{ c }}-sentry-event-id-value="{{ this.sentryEventId }}"{% endif %}
+        data-{{ c }}-locale-value="{{ this.locale }}"
+        data-{{ c }}-labels-value="{{ l|json_encode }}"
+    >
+        <button type="button" class="fbk-fab{{ error ? ' fbk-fab--alert' }}" id="fbk-fab"
+            aria-expanded="false" aria-controls="fbk-panel" title="{{ l['widget.title'] }}"
+            data-{{ c }}-target="fab" data-action="{{ c }}#toggle">
+            <span class="fbk-sr-only">{{ l['widget.title'] }}</span>
+            <span class="fbk-fab-icon" aria-hidden="true">?</span>
+        </button>
+
+        <section class="fbk-panel" id="fbk-panel" role="dialog" aria-modal="false" aria-labelledby="fbk-panel-title" hidden
+            data-{{ c }}-target="panel">
+            <header class="fbk-head">
+                <h2 class="fbk-title" id="fbk-panel-title">{{ l['widget.title'] }}</h2>
+                <button type="button" class="fbk-close" aria-label="{{ l['widget.close'] }}" title="{{ l['widget.close'] }}" data-action="{{ c }}#close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </header>
+
+            <div class="fbk-tabs" role="tablist" data-action="keydown->{{ c }}#tabKeydown">
+                <button type="button" class="fbk-tab" role="tab" id="fbk-tab-declare" aria-controls="fbk-pane-declare" aria-selected="true"
+                    data-{{ c }}-target="tabDeclare" data-action="{{ c }}#showDeclare">{{ l['tab.declare'] }}</button>
+                <button type="button" class="fbk-tab" role="tab" id="fbk-tab-mine" aria-controls="fbk-pane-mine" aria-selected="false" tabindex="-1"
+                    data-{{ c }}-target="tabMine" data-action="{{ c }}#showMine">{{ l['tab.mine'] }} <span class="fbk-count" data-{{ c }}-target="count" hidden></span></button>
+            </div>
+
+            <div class="fbk-body">
+                <div class="fbk-pane" role="tabpanel" id="fbk-pane-declare" aria-labelledby="fbk-tab-declare" data-{{ c }}-target="declarePane">
+                    <form class="fbk-form" novalidate data-{{ c }}-target="form"
+                        data-action="submit->{{ c }}#submit input->{{ c }}#fieldInput paste->{{ c }}#paste dragover->{{ c }}#dragOver dragleave->{{ c }}#dragLeave drop->{{ c }}#drop">
+                        <fieldset class="fbk-types">
+                            <legend class="fbk-sr-only">{{ l['type.legend'] }}</legend>
+                            <input class="fbk-type-input" type="radio" name="type" value="bug" id="fbk-type-bug" checked data-action="{{ c }}#changeType">
+                            <label class="fbk-type" for="fbk-type-bug">{{ l['type.bug'] }}</label>
+                            <input class="fbk-type-input" type="radio" name="type" value="improvement" id="fbk-type-improvement" data-action="{{ c }}#changeType">
+                            <label class="fbk-type" for="fbk-type-improvement">{{ l['type.improvement'] }}</label>
+                        </fieldset>
+
+                        {# Only when the error page has a Sentry event to attach. #}
+                        <p class="fbk-notice fbk-error-notice"{{ this.sentryEventId is null ? ' hidden' }} data-{{ c }}-target="errorNotice">
+                            <span class="fbk-notice-icon" aria-hidden="true">!</span> {{ l['error.notice'] }}
+                        </p>
+
+                        <div class="fbk-field">
+                            <label class="fbk-label" for="fbk-title">{{ l['form.title'] }}</label>
+                            <input class="fbk-input" type="text" id="fbk-title" name="title" maxlength="255" required aria-required="true" aria-describedby="fbk-title-error">
+                            <p class="fbk-field-error" id="fbk-title-error" hidden></p>
+                        </div>
+                        {% for i in 1..3 %}
+                            {% set key = ['doing', 'happened', 'expected'][i - 1] %}
+                            <div class="fbk-field">
+                                <label class="fbk-label" for="fbk-answer{{ i }}"><span data-{{ c }}-target="question">{{ l['question.bug.' ~ key] }}</span>{% if i == 3 %} <span class="fbk-muted">{{ l['form.optional'] }}</span>{% endif %}</label>
+                                <textarea class="fbk-input" id="fbk-answer{{ i }}" name="answer{{ i }}" rows="{{ i == 3 ? 1 : 2 }}"{% if i < 3 %} required aria-required="true"{% endif %} aria-describedby="fbk-answer{{ i }}-error"></textarea>
+                                <p class="fbk-field-error" id="fbk-answer{{ i }}-error" hidden></p>
+                            </div>
+                        {% endfor %}
+
+                        <div class="fbk-drop" data-{{ c }}-target="drop">
+                            <input class="fbk-sr-only" type="file" id="fbk-files" multiple
+                                accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,.pdf,.docx,.xlsx,.pptx"
+                                data-{{ c }}-target="fileInput" data-action="{{ c }}#pickFiles">
+                            <label class="fbk-drop-label" for="fbk-files">{{ l['form.files'] }}</label>
+                        </div>
+                        <ul class="fbk-files" data-{{ c }}-target="files" hidden></ul>
+                        <p class="fbk-field-error" data-{{ c }}-target="filesError" role="alert" hidden></p>
+
+                        <p class="fbk-context">{{ l['form.context'] }}</p>
+
+                        <div class="fbk-alert" role="alert" data-{{ c }}-target="formError" hidden>
+                            <span data-{{ c }}-target="formErrorText"></span>
+                            <button type="submit" class="fbk-btn fbk-btn--small" data-{{ c }}-target="retry" hidden>{{ l['action.retry'] }}</button>
+                        </div>
+
+                        <button type="submit" class="fbk-btn fbk-btn--primary fbk-btn--block" data-{{ c }}-target="submit">{{ l['form.submit'] }}</button>
+                    </form>
+
+                    <div class="fbk-sent" data-{{ c }}-target="sent" hidden>
+                        <div class="fbk-sent-icon" aria-hidden="true">&#10003;</div>
+                        <h3 class="fbk-sent-title" tabindex="-1" data-{{ c }}-target="sentTitle"></h3>
+                        <p class="fbk-muted">{{ l['sent.text'] }}</p>
+                        <ul class="fbk-sent-errors" data-{{ c }}-target="sentErrors" role="alert" hidden></ul>
+                        <div class="fbk-actions">
+                            <button type="button" class="fbk-btn fbk-btn--outline" data-action="{{ c }}#showMine">{{ l['sent.mine'] }}</button>
+                            <button type="button" class="fbk-btn fbk-btn--link" data-action="{{ c }}#newDeclaration">{{ l['sent.again'] }}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="fbk-pane" role="tabpanel" id="fbk-pane-mine" aria-labelledby="fbk-tab-mine" hidden data-{{ c }}-target="minePane">
+                    <p class="fbk-status" role="status" data-{{ c }}-target="mineStatus"></p>
+                    <div class="fbk-alert" role="alert" data-{{ c }}-target="mineError" hidden>
+                        <span data-{{ c }}-target="mineErrorText"></span>
+                        <button type="button" class="fbk-btn fbk-btn--small" data-{{ c }}-target="mineRetry" data-action="{{ c }}#retryMine">{{ l['action.retry'] }}</button>
+                    </div>
+                    <ul class="fbk-list" data-{{ c }}-target="list"></ul>
+
+                    <div class="fbk-detail" data-{{ c }}-target="detail" hidden>
+                        <button type="button" class="fbk-back" data-action="{{ c }}#backToList"><span aria-hidden="true">&larr;</span> {{ l['mine.back'] }}</button>
+                        <div class="fbk-detail-head">
+                            <h3 class="fbk-ref" tabindex="-1" data-{{ c }}-target="detailReference"></h3>
+                            <span class="fbk-state" data-{{ c }}-target="detailState"></span>
+                        </div>
+                        <p class="fbk-detail-title" data-{{ c }}-target="detailTitle"></p>
+                        <ol class="fbk-progress" aria-label="{{ l['detail.progress'] }}" data-{{ c }}-target="progress"></ol>
+                        <ul class="fbk-thread" data-{{ c }}-target="thread"></ul>
+                        <form class="fbk-reply" novalidate data-{{ c }}-target="replyForm" data-action="submit->{{ c }}#reply">
+                            <label class="fbk-sr-only" for="fbk-reply">{{ l['detail.reply'] }}</label>
+                            <textarea class="fbk-input" id="fbk-reply" name="body" rows="2" placeholder="{{ l['detail.reply_placeholder'] }}" data-{{ c }}-target="replyBody"></textarea>
+                            <div class="fbk-alert" role="alert" data-{{ c }}-target="replyError" hidden></div>
+                            <button type="submit" class="fbk-btn fbk-btn--primary fbk-btn--small" data-{{ c }}-target="replySubmit">{{ l['detail.send'] }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+{% endif %}

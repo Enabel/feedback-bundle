@@ -1,0 +1,9 @@
+{#
+    For a page without import map nor Stimulus application (an error page), in its <head>: the widget's stylesheet
+    and one module script. The script imports the host's Stimulus and the widget from the URLs below, then starts
+    the widget; it does nothing on a page that has an import map, where StimulusBundle starts it.
+#}
+{% if this.urls %}
+    <link rel="stylesheet" href="{{ this.urls.stylesheet }}">
+    <script type="module" src="{{ this.urls.script }}" data-enabel-feedback-stimulus="{{ this.urls.stimulus }}" data-enabel-feedback-widget="{{ this.urls.widget }}"></script>
+{% endif %}
