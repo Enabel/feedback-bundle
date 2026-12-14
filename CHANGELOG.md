@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.1](https://github.com/Enabel/feedback-bundle/tree/v0.3.1) (2026-12-14)
+
+**Implemented enhancements:**
+
+- `<twig:Enabel:Feedback:StandaloneAssets />` takes a `nonce`: its module script carries it, so the widget loads on the error page of a host with a nonce-based Content Security Policy (`'strict-dynamic'`).
+
 ## [v0.3.0](https://github.com/Enabel/feedback-bundle/tree/v0.3.0) (2026-12-14)
 
 **Implemented enhancements:**

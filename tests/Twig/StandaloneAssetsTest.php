@@ -52,6 +52,28 @@ final class StandaloneAssetsTest extends WebTestCase
         parent::tearDown();
     }
 
+    public function testTheScriptCarriesTheNonceItIsGiven(): void
+    {
+        $crawler = $this->loggedIn()->request('GET', '/standalone-error-page?nonce=N0nce%2B%2F%3D');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('N0nce+/=', $crawler->filter('script[type="module"]')->attr('nonce'));
+        // The stylesheet needs none: style-src of such a policy keeps 'self'.
+        self::assertNull($crawler->filter('head link[rel="stylesheet"]')->attr('nonce'));
+    }
+
+    public function testNoNonceAttributeWithoutNonce(): void
+    {
+        $client = $this->loggedIn();
+        $crawler = $client->request('GET', '/standalone-error-page');
+
+        self::assertNull($crawler->filter('script[type="module"]')->attr('nonce'));
+
+        $crawler = $client->request('GET', '/standalone-error-page?nonce=');
+
+        self::assertNull($crawler->filter('script[type="module"]')->attr('nonce'));
+    }
+
     public function testRendersStylesheetAndOneModuleScriptWithResolvedUrls(): void
     {
         $crawler = $this->loggedIn()->request('GET', '/standalone-error-page');
