@@ -577,6 +577,19 @@ textarea.fbk-input {
     display: none;
 }
 
+/* The closed requests, folded under the ones still being followed. */
+.fbk-closed-summary {
+    padding: 4px 2px;
+    color: var(--fbk-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fbk-closed[open] > .fbk-closed-summary {
+    margin-bottom: 8px;
+}
+
 .fbk-item {
     display: block;
     width: 100%;
