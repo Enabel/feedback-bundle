@@ -292,6 +292,24 @@ final class FeedbackClientTest extends TestCase
         self::assertSame($timeline, $detail->timeline);
     }
 
+    /**
+     * The state is relayed as Feedback sends it, whether this version knows it or not, with the explanation
+     * written for the requester.
+     */
+    public function testShowRelaysAClosingStateAndItsReason(): void
+    {
+        $timeline = [
+            ['kind' => 'state', 'state' => 'resolved', 'reason' => 'The export is under Reports > Budget.', 'at' => '2026-12-12T09:00:00+00:00'],
+            ['kind' => 'state', 'state' => 'some_future_state', 'reason' => null, 'at' => '2026-12-13T09:00:00+00:00'],
+        ];
+        $client = $this->client(new MockResponse(json_encode(['state' => 'resolved'] + self::TICKET + ['timeline' => $timeline], \JSON_THROW_ON_ERROR)));
+
+        $detail = $client->show('IMPALA-1', 'a@b.org');
+
+        self::assertSame('resolved', $detail->summary->state);
+        self::assertSame($timeline, $detail->timeline);
+    }
+
     public function testUnknownTicketRaisesTicketNotFound(): void
     {
         $client = $this->client(new MockResponse('{}', ['http_code' => 404]));

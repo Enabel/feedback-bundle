@@ -236,6 +236,7 @@ final class WidgetComponentTest extends WebTestCase
             'in_prod' => 'En production',
             'refused' => 'Refusée',
             'not_a_bug' => 'Pas un bug',
+            'resolved' => 'Résolue',
         ];
         foreach ($states as $state => $label) {
             self::assertSame($label, $labels['state.'.$state] ?? null, $state);
@@ -245,6 +246,9 @@ final class WidgetComponentTest extends WebTestCase
         $en = $this->widget($client->request('GET', '/page/en'));
         self::assertSame('My requests', trim($en->filter('[role="tab"]')->eq(1)->text()));
         self::assertSame('What were you doing?', $en->filter('label[for$="-answer1"]')->text());
+        $labels = json_decode((string) $en->attr(self::PREFIX.'labels-value'), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($labels);
+        self::assertSame('Resolved', $labels['state.resolved'] ?? null);
     }
 
     private function loggedIn(): KernelBrowser

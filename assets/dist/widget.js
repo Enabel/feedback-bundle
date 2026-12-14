@@ -18,6 +18,10 @@ const REQUIRED_ANSWERS = 2;
 // Path shown to the requester; "validated" is still "In testing" on their side.
 const PROGRESS = ['new', 'accepted', 'in_progress', 'to_test', 'in_prod'];
 const PROGRESS_STEP = { new: 0, accepted: 1, in_progress: 2, to_test: 3, validated: 3, in_prod: 4 };
+// Settled without development: a positive end that never went through the path above.
+const RESOLVED_PROGRESS = ['new', 'resolved'];
+// Every state with its own badge colour (.fbk-state--*); any other one, unknown to this version, gets the neutral badge.
+const STATES = [...Object.keys(PROGRESS_STEP), 'later', 'refused', 'not_a_bug', 'resolved'];
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -744,13 +748,15 @@ export function defineWidgetController(Controller) {
         }
 
         renderProgress(state) {
-            const current = PROGRESS_STEP[state];
-            if (current === undefined) {
+            const steps = state === 'resolved' ? RESOLVED_PROGRESS : PROGRESS;
+            const current = state === 'resolved' ? steps.length - 1 : PROGRESS_STEP[state];
+            // No path for the other closing states, nor for a state this version does not know.
+            if (!Number.isInteger(current)) {
                 this.progressTarget.replaceChildren();
 
                 return;
             }
-            this.progressTarget.replaceChildren(...PROGRESS.map((step, index) => {
+            this.progressTarget.replaceChildren(...steps.map((step, index) => {
                 const item = this.node('li', `fbk-step${index < current ? ' fbk-step--done' : ''}${index === current ? ' fbk-step--current' : ''}`,
                     this.node('span', 'fbk-step-label', this.stateLabel(step)));
                 if (index === current) {
@@ -930,7 +936,14 @@ export function defineWidgetController(Controller) {
         }
 
         stateLabel(state) {
-            return this.labelsValue[`state.${state}`] ?? String(state ?? '');
+            const label = this.labelsValue[`state.${state}`];
+            if (typeof label === 'string' && label !== '') {
+                return label;
+            }
+            // A state this version does not know (a newer Feedback server): its raw value, made readable.
+            const raw = typeof state === 'string' ? state.replaceAll('_', ' ').trim() : '';
+
+            return raw.charAt(0).toUpperCase() + raw.slice(1);
         }
 
         typeLabel(type) {
@@ -938,7 +951,7 @@ export function defineWidgetController(Controller) {
         }
 
         stateBadge(state, target = null) {
-            const badge = this.node('span', `fbk-state fbk-state--${PROGRESS_STEP[state] !== undefined || ['later', 'refused', 'not_a_bug'].includes(state) ? state : 'new'}`, this.stateLabel(state));
+            const badge = this.node('span', `fbk-state fbk-state--${STATES.includes(state) ? state : 'unknown'}`, this.stateLabel(state));
             if (target !== null) {
                 badge.setAttribute(`data-${this.identifier}-target`, target);
             }

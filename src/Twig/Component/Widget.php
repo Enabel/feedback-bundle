@@ -85,6 +85,7 @@ final class Widget
         'state.new',
         'state.not_a_bug',
         'state.refused',
+        'state.resolved',
         'state.to_test',
         'state.validated',
         'tab.declare',

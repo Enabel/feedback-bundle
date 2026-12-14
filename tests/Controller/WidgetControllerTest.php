@@ -174,6 +174,26 @@ final class WidgetControllerTest extends WebTestCase
         self::assertNull($this->sent(0, 'context', 'impersonating'));
     }
 
+    public function testListAndShowRelayTheStateAsFeedbackSendsIt(): void
+    {
+        $reason = ['kind' => 'state', 'state' => 'resolved', 'reason' => 'The export is under Reports > Budget.', 'at' => '2026-12-12T09:00:00+00:00'];
+        $client = $this->browser(
+            new MockResponse(json_encode([['state' => 'resolved'] + self::TICKET, ['reference' => 'IMPALA-2', 'state' => 'some_future_state'] + self::TICKET], \JSON_THROW_ON_ERROR)),
+            new MockResponse(json_encode(['state' => 'resolved'] + self::TICKET + ['answers' => [], 'timeline' => [$reason]], \JSON_THROW_ON_ERROR)),
+        );
+        $this->logIn($client);
+
+        $this->json($client, 'GET', '/_feedback/tickets');
+        self::assertResponseIsSuccessful();
+        self::assertSame('resolved', $this->decoded($client, 0, 'state'));
+        self::assertSame('some_future_state', $this->decoded($client, 1, 'state'));
+
+        $this->json($client, 'GET', '/_feedback/tickets/IMPALA-1');
+        self::assertResponseIsSuccessful();
+        self::assertSame('resolved', $this->decoded($client, 'state'));
+        self::assertSame($reason, $this->decoded($client, 'timeline', 0));
+    }
+
     public function testListAndShowAddTheRequesterHeader(): void
     {
         $client = $this->browser(
